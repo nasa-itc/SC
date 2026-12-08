@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,71 +16,158 @@
  * limitations under the License.
  ************************************************************************/
 
-/*
- * Includes
+/**
+ * @file
+ *
+ * Auto-Generated stub implementations for functions defined in sc_atsrq header
  */
 
 #include "sc_atsrq.h"
+#include "utgenstub.h"
 
-/* UT includes */
-#include "uttest.h"
-#include "utassert.h"
-#include "utstubs.h"
-
-bool SC_BeginAts(uint16 AtsId, uint16 TimeOffset)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_AppendAtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_AppendAtsCmd(const SC_AppendAtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_BeginAts), AtsId);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_BeginAts), TimeOffset);
-    return UT_DEFAULT_IMPL(SC_BeginAts);
+    UT_GenStub_SetupReturnBuffer(SC_AppendAtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_AppendAtsCmd, const SC_AppendAtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_AppendAtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_AppendAtsCmd, CFE_Status_t);
 }
 
-void SC_StartAtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_BeginAts()
+ * ----------------------------------------------------
+ */
+bool SC_BeginAts(SC_AtsIndex_t AtsIndex, uint16 TimeOffset)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_StartAtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_StartAtsCmd);
+    UT_GenStub_SetupReturnBuffer(SC_BeginAts, bool);
+
+    UT_GenStub_AddParam(SC_BeginAts, SC_AtsIndex_t, AtsIndex);
+    UT_GenStub_AddParam(SC_BeginAts, uint16, TimeOffset);
+
+    UT_GenStub_Execute(SC_BeginAts, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_BeginAts, bool);
 }
 
-void SC_StopAtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ContinueAtsOnFailureCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_ContinueAtsOnFailureCmd(const SC_ContinueAtsOnFailureCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_StopAtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_StopAtsCmd);
+    UT_GenStub_SetupReturnBuffer(SC_ContinueAtsOnFailureCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_ContinueAtsOnFailureCmd, const SC_ContinueAtsOnFailureCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_ContinueAtsOnFailureCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ContinueAtsOnFailureCmd, CFE_Status_t);
 }
 
-void SC_KillAts(void)
-{
-    UT_DEFAULT_IMPL(SC_KillAts);
-}
-
-void SC_GroundSwitchCmd(const CFE_SB_Buffer_t *CmdPacket)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_GroundSwitchCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_GroundSwitchCmd);
-}
-
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_InlineSwitch()
+ * ----------------------------------------------------
+ */
 bool SC_InlineSwitch(void)
 {
-    return UT_DEFAULT_IMPL(SC_InlineSwitch);
+    UT_GenStub_SetupReturnBuffer(SC_InlineSwitch, bool);
+
+    UT_GenStub_Execute(SC_InlineSwitch, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_InlineSwitch, bool);
 }
 
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_JumpAtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_JumpAtsCmd(const SC_JumpAtsCmd_t *Cmd)
+{
+    UT_GenStub_SetupReturnBuffer(SC_JumpAtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_JumpAtsCmd, const SC_JumpAtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_JumpAtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_JumpAtsCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_KillAts()
+ * ----------------------------------------------------
+ */
+void SC_KillAts(void)
+{
+    UT_GenStub_Execute(SC_KillAts, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ServiceSwitchPend()
+ * ----------------------------------------------------
+ */
 void SC_ServiceSwitchPend(void)
 {
-    UT_DEFAULT_IMPL(SC_ServiceSwitchPend);
+    UT_GenStub_Execute(SC_ServiceSwitchPend, Basic, NULL);
 }
 
-void SC_JumpAtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_StartAtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_StartAtsCmd(const SC_StartAtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_JumpAtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_JumpAtsCmd);
+    UT_GenStub_SetupReturnBuffer(SC_StartAtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_StartAtsCmd, const SC_StartAtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_StartAtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_StartAtsCmd, CFE_Status_t);
 }
 
-void SC_ContinueAtsOnFailureCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_StopAtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_StopAtsCmd(const SC_StopAtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_ContinueAtsOnFailureCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_ContinueAtsOnFailureCmd);
+    UT_GenStub_SetupReturnBuffer(SC_StopAtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_StopAtsCmd, const SC_StopAtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_StopAtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_StopAtsCmd, CFE_Status_t);
 }
 
-void SC_AppendAtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_SwitchAtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_SwitchAtsCmd(const SC_SwitchAtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_AppendAtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_AppendAtsCmd);
+    UT_GenStub_SetupReturnBuffer(SC_SwitchAtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_SwitchAtsCmd, const SC_SwitchAtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_SwitchAtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_SwitchAtsCmd, CFE_Status_t);
 }

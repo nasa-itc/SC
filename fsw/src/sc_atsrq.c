@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -47,80 +46,88 @@
 /* Starts an ATS                                                   */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_StartAtsCmd(const CFE_SB_Buffer_t *BufPtr)
+CFE_Status_t SC_StartAtsCmd(const SC_StartAtsCmd_t *Cmd)
 {
-    uint16 AtsId;    /* ATS ID */
-    uint16 AtsIndex; /* ATS array index */
+    SC_AtsNum_t        AtsNum;   /* ATS ID */
+    SC_AtsIndex_t      AtsIndex; /* ATS array index */
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&BufPtr->Msg, sizeof(SC_StartAtsCmd_t)))
+    AtsNum = Cmd->Payload.AtsNum;
+
+    /* validate ATS ID */
+    if (SC_AtsNumIsValid(AtsNum))
     {
-        AtsId = ((SC_StartAtsCmd_t *)BufPtr)->AtsId;
+        /* convert ATS ID to array index */
+        AtsIndex   = SC_AtsNumToIndex(AtsNum);
+        AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
 
-        /* validate ATS ID */
-        if ((AtsId > 0) && (AtsId <= SC_NUMBER_OF_ATS))
+        /* make sure that there is no ATS running on the ATP */
+        if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_Status_IDLE)
         {
-            /* convert ATS ID to array index */
-            AtsIndex = SC_ATS_ID_TO_INDEX(AtsId);
-
-            /* make sure that there is no ATS running on the ATP */
-            if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_IDLE)
+            /* make sure the specified ATS is ready */
+            if (AtsInfoPtr->NumberOfCommands > 0)
             {
-                /* make sure the specified ATS is ready */
-                if (SC_OperData.AtsInfoTblAddr[AtsIndex].NumberOfCommands > 0)
+                /* start the ats */
+                if (SC_BeginAts(AtsIndex, 0))
                 {
-                    /* start the ats */
-                    if (SC_BeginAts(AtsIndex, 0))
-                    {
-                        /* finish the ATP control block .. */
-                        SC_OperData.AtsCtrlBlckAddr->AtpState = SC_EXECUTING;
+                    /* finish the ATP control block .. */
+                    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_Status_EXECUTING;
 
-                        /* increment the command request counter */
-                        SC_OperData.HkPacket.CmdCtr++;
+                    /* increment the command request counter */
+                    SC_OperData.HkPacket.Payload.CmdCtr++;
 
-                        CFE_EVS_SendEvent(SC_STARTATS_CMD_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                          "ATS %c Execution Started", (AtsIndex ? 'B' : 'A'));
-                    }
-                    else
-                    { /* could not start the ats, all commands were skipped */
-                        /* event message was sent from SC_BeginAts */
-                        /* increment the command request error counter */
-                        /* SC_OperData.AtsCtrlBlckAddr->AtpState is updated in SC_KillAts */
-                        SC_OperData.HkPacket.CmdErrCtr++;
-
-                    } /* end if */
+                    CFE_EVS_SendEvent(SC_STARTATS_CMD_INF_EID,
+                                      CFE_EVS_EventType_INFORMATION,
+                                      "ATS %c Execution Started",
+                                      SC_IDX_AS_CHAR(AtsIndex));
                 }
                 else
-                { /* the ats didn't have any commands in it */
-
-                    CFE_EVS_SendEvent(SC_STARTATS_CMD_NOT_LDED_ERR_EID, CFE_EVS_EventType_ERROR,
-                                      "Start ATS Rejected: ATS %c Not Loaded", (AtsIndex ? 'B' : 'A'));
-
+                { /* could not start the ats, all commands were skipped */
+                    /* event message was sent from SC_BeginAts */
                     /* increment the command request error counter */
-                    SC_OperData.HkPacket.CmdErrCtr++;
+                    /* SC_OperData.AtsCtrlBlckAddr->AtpState is updated in SC_KillAts */
+                    SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
                 } /* end if */
             }
             else
-            { /* the ATS is being used */
+            { /* the ats didn't have any commands in it */
 
-                CFE_EVS_SendEvent(SC_STARTATS_CMD_NOT_IDLE_ERR_EID, CFE_EVS_EventType_ERROR,
-                                  "Start ATS Rejected: ATP is not Idle");
+                CFE_EVS_SendEvent(SC_STARTATS_CMD_NOT_LDED_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
+                                  "Start ATS Rejected: ATS %c Not Loaded",
+                                  SC_IDX_AS_CHAR(AtsIndex));
+
                 /* increment the command request error counter */
-                SC_OperData.HkPacket.CmdErrCtr++;
+                SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
             } /* end if */
         }
         else
-        { /* the specified ATS id is not valid */
+        { /* the ATS is being used */
 
-            CFE_EVS_SendEvent(SC_STARTATS_CMD_INVLD_ID_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Start ATS %d Rejected: Invalid ATS ID", AtsId);
-
+            CFE_EVS_SendEvent(SC_STARTATS_CMD_NOT_IDLE_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "Start ATS Rejected: ATP is not Idle");
             /* increment the command request error counter */
-            SC_OperData.HkPacket.CmdErrCtr++;
+            SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
         } /* end if */
     }
+    else
+    { /* the specified ATS id is not valid */
+
+        CFE_EVS_SendEvent(SC_STARTATS_CMD_INVLD_ID_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Start ATS %u Rejected: Invalid ATS ID",
+                          SC_IDNUM_AS_UINT(AtsNum));
+
+        /* increment the command request error counter */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+    } /* end if */
+
+    return CFE_SUCCESS;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -128,48 +135,39 @@ void SC_StartAtsCmd(const CFE_SB_Buffer_t *BufPtr)
 /*   Stop the currently executing ATS                              */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_StopAtsCmd(const CFE_SB_Buffer_t *BufPtr)
+CFE_Status_t SC_StopAtsCmd(const SC_StopAtsCmd_t *Cmd)
 {
-    char  TempAtsChar = ' ';
-    int32 Result      = SC_ERROR;
+    int32 Result = SC_ERROR;
 
-    if (SC_VerifyCmdLength(&BufPtr->Msg, sizeof(SC_NoArgsCmd_t)))
+    /*
+     ** Check if the ATS ID is valid
+     */
+    if (SC_AtsNumIsValid(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum))
     {
-        /*
-         ** Set the temp ATS ID if it is valid
-         */
-        if (SC_OperData.AtsCtrlBlckAddr->AtsNumber == SC_ATSA)
-        {
-            TempAtsChar = 'A';
-            Result      = CFE_SUCCESS;
-        }
-        else
-        {
-            if (SC_OperData.AtsCtrlBlckAddr->AtsNumber == SC_ATSB)
-            {
-                TempAtsChar = 'B';
-                Result      = CFE_SUCCESS;
-            }
-        }
-
-        if (Result == CFE_SUCCESS)
-        {
-            CFE_EVS_SendEvent(SC_STOPATS_CMD_INF_EID, CFE_EVS_EventType_INFORMATION, "ATS %c stopped", TempAtsChar);
-        }
-        else
-        {
-            CFE_EVS_SendEvent(SC_STOPATS_NO_ATS_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "There is no ATS running to stop");
-        }
-
-        /* Stop the ATS from executing */
-        SC_KillAts();
-
-        /* clear the global switch pend flag */
-        SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = false;
-
-        SC_OperData.HkPacket.CmdCtr++;
+        Result = CFE_SUCCESS;
     }
+
+    if (Result == CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(SC_STOPATS_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "ATS %c stopped",
+                          SC_IDX_AS_CHAR(SC_AtsNumToIndex(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum)));
+    }
+    else
+    {
+        CFE_EVS_SendEvent(SC_STOPATS_NO_ATS_INF_EID, CFE_EVS_EventType_INFORMATION, "There is no ATS running to stop");
+    }
+
+    /* Stop the ATS from executing */
+    SC_KillAts();
+
+    /* clear the global switch pend flag */
+    SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = false;
+
+    SC_OperData.HkPacket.Payload.CmdCtr++;
+
+    return CFE_SUCCESS;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -177,25 +175,30 @@ void SC_StopAtsCmd(const CFE_SB_Buffer_t *BufPtr)
 /* Function for starting an ATS                                     */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-bool SC_BeginAts(uint16 AtsIndex, uint16 TimeOffset)
+bool SC_BeginAts(SC_AtsIndex_t AtsIndex, uint16 TimeOffset)
 {
-    SC_AtsEntryHeader_t *Entry;           /* ATS table entry pointer */
-    int32                EntryIndex;      /* ATS entry location in table */
-    SC_AbsTimeTag_t      ListCmdTime = 0; /* list entry execution time */
-    int32                TimeIndex;       /* the current time buffer index */
-    int32                CmdIndex;        /* ATS command index (cmd num - 1) */
-    bool                 ReturnCode;
-    SC_AbsTimeTag_t      TimeToStartAts; /* the REAL time to start the ATS */
-    uint16               CmdsSkipped = 0;
+    SC_AtsEntryHeader_t          *Entry;           /* ATS table entry pointer */
+    SC_AtsCmdEntryOffsetRecord_t *CmdOffsetRec;    /* ATS entry location in table */
+    SC_AbsTimeTag_t               ListCmdTime = 0; /* list entry execution time */
+    SC_SeqIndex_t                 TimeIndex;       /* the current time buffer index */
+    SC_CommandIndex_t             CmdIndex;        /* ATS command index */
+    bool                          ReturnCode;
+    SC_AbsTimeTag_t               TimeToStartAts; /* the REAL time to start the ATS */
+    uint16                        CmdsSkipped = 0;
+    SC_AtsInfoTable_t            *AtsInfoPtr;
+    SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
 
     /* validate ATS array index */
-    if (AtsIndex >= SC_NUMBER_OF_ATS)
+    if (!SC_AtsIndexIsValid(AtsIndex))
     {
-        CFE_EVS_SendEvent(SC_BEGINATS_INVLD_INDEX_ERR_EID, CFE_EVS_EventType_ERROR,
-                          "Begin ATS error: invalid ATS index %d", AtsIndex);
+        CFE_EVS_SendEvent(SC_BEGINATS_INVLD_INDEX_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Begin ATS error: invalid ATS index %u",
+                          SC_IDX_AS_UINT(AtsIndex));
         return false;
     }
 
+    AtsInfoPtr     = SC_GetAtsInfoObject(AtsIndex);
     TimeToStartAts = SC_ComputeAbsTime(TimeOffset);
 
     /*
@@ -203,27 +206,35 @@ bool SC_BeginAts(uint16 AtsIndex, uint16 TimeOffset)
      ** has a time greater than or equal to the current time OR
      ** all of the commands have been skipped
      */
-    TimeIndex = 0; /* pointer into the time index table */
+    TimeIndex = SC_SEQUENCE_IDX_FIRST; /* pointer into the time index table */
+    CmdIndex  = SC_COMMAND_IDX_C(0);   /* updated in loop */
 
-    while (TimeIndex < SC_OperData.AtsInfoTblAddr[AtsIndex].NumberOfCommands)
+    while (SC_IDX_WITHIN_LIMIT(TimeIndex, AtsInfoPtr->NumberOfCommands))
     {
         /* first get the cmd index at this list entry */
-        CmdIndex = SC_ATS_CMD_NUM_TO_INDEX(SC_AppData.AtsTimeIndexBuffer[AtsIndex][TimeIndex]);
+        CmdIndex = SC_CommandNumToIndex(SC_GetAtsCommandNumAtSeq(AtsIndex, TimeIndex)->CmdNum);
+        if (!SC_AtsCommandIndexIsValid(CmdIndex))
+        {
+            SC_IDX_INCREMENT(TimeIndex);
+            continue;
+        }
+
         /* then get the entry index from the cmd index table */
-        EntryIndex = SC_AppData.AtsCmdIndexBuffer[AtsIndex][CmdIndex];
+        CmdOffsetRec = SC_GetAtsEntryOffsetForCmd(AtsIndex, CmdIndex);
         /* then get a pointer to the ATS entry data */
-        Entry = (SC_AtsEntryHeader_t *)&SC_OperData.AtsTblAddr[AtsIndex][EntryIndex];
+        Entry        = &SC_GetAtsEntryAtOffset(AtsIndex, CmdOffsetRec->Offset)->Header;
         /* then get cmd execution time from the ATS entry */
-        ListCmdTime = SC_GetAtsEntryTime(Entry);
+        ListCmdTime  = SC_GetAtsEntryTime(Entry);
 
         /* compare ATS start time to this list entry time */
         if (SC_CompareAbsTime(TimeToStartAts, ListCmdTime))
         {
             /* start time is greater than this list entry time */
+            StatusEntryPtr = SC_GetAtsStatusEntryForCommand(AtsIndex, CmdIndex);
 
-            SC_OperData.AtsCmdStatusTblAddr[AtsIndex][CmdIndex] = SC_SKIPPED;
+            StatusEntryPtr->Status = SC_Status_SKIPPED;
             CmdsSkipped++;
-            TimeIndex++;
+            SC_IDX_INCREMENT(TimeIndex);
         }
         else
         {
@@ -235,9 +246,10 @@ bool SC_BeginAts(uint16 AtsIndex, uint16 TimeOffset)
     /*
      ** Check to see if the whole ATS was skipped
      */
-    if (TimeIndex == SC_OperData.AtsInfoTblAddr[AtsIndex].NumberOfCommands)
+    if (!SC_IDX_WITHIN_LIMIT(TimeIndex, AtsInfoPtr->NumberOfCommands))
     {
-        CFE_EVS_SendEvent(SC_ATS_SKP_ALL_ERR_EID, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(SC_ATS_SKP_ALL_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "All ATS commands were skipped, ATS stopped");
 
         /* stop the ats */
@@ -252,23 +264,25 @@ bool SC_BeginAts(uint16 AtsIndex, uint16 TimeOffset)
          ** Initialize the ATP Control Block.
          */
         /* leave the atp state alone, it will be updated by the caller */
-        SC_OperData.AtsCtrlBlckAddr->AtsNumber    = SC_ATS_INDEX_TO_NUM(AtsIndex);
-        SC_OperData.AtsCtrlBlckAddr->CmdNumber    = SC_ATS_CMD_INDEX_TO_NUM(CmdIndex);
+        SC_OperData.AtsCtrlBlckAddr->CurrAtsNum   = SC_AtsIndexToNum(AtsIndex);
+        SC_OperData.AtsCtrlBlckAddr->CmdNumber    = SC_CommandIndexToNum(CmdIndex);
         SC_OperData.AtsCtrlBlckAddr->TimeIndexPtr = TimeIndex;
 
         /* send an event for number of commands skipped */
-        CFE_EVS_SendEvent(SC_ATS_ERR_SKP_DBG_EID, CFE_EVS_EventType_DEBUG, "ATS started, skipped %d commands",
+        CFE_EVS_SendEvent(SC_ATS_ERR_SKP_DBG_EID,
+                          CFE_EVS_EventType_DEBUG,
+                          "ATS started, skipped %d commands",
                           CmdsSkipped);
         /*
          ** Set the next command time for the ATP
          */
-        SC_AppData.NextCmdTime[SC_ATP] = ListCmdTime;
+        SC_AppData.NextCmdTime[SC_Process_ATP] = ListCmdTime;
 
         ReturnCode = true;
 
     } /* end if */
 
-    return (ReturnCode);
+    return ReturnCode;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -278,18 +292,27 @@ bool SC_BeginAts(uint16 AtsIndex, uint16 TimeOffset)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 void SC_KillAts(void)
 {
-    if (SC_OperData.AtsCtrlBlckAddr->AtpState != SC_IDLE)
+    SC_AtsIndex_t      AtsIndex;
+    SC_AtsInfoTable_t *AtsInfoPtr;
+
+    /*
+     * Check if the ATS ID is valid
+     */
+    AtsIndex = SC_AtsNumToIndex(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum);
+    if (SC_AtsIndexIsValid(AtsIndex) && SC_OperData.AtsCtrlBlckAddr->AtpState != SC_Status_IDLE)
     {
         /* Increment the ats use counter */
-        SC_OperData.AtsInfoTblAddr[SC_ATS_NUM_TO_INDEX(SC_OperData.AtsCtrlBlckAddr->AtsNumber)].AtsUseCtr++;
+        AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+
+        AtsInfoPtr->AtsUseCtr++;
     }
     /*
      ** Reset the state in the atp control block
      */
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_IDLE;
+    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_Status_IDLE;
 
     /* reset the time of the next ats command */
-    SC_AppData.NextCmdTime[SC_ATP] = SC_MAX_TIME;
+    SC_AppData.NextCmdTime[SC_Process_ATP] = SC_MAX_TIME;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -297,55 +320,57 @@ void SC_KillAts(void)
 /* Process an ATS Switch                                           */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_GroundSwitchCmd(const CFE_SB_Buffer_t *BufPtr)
+CFE_Status_t SC_SwitchAtsCmd(const SC_SwitchAtsCmd_t *Cmd)
 {
-    uint16 NewAtsIndex; /* the index of the ats to switch to*/
+    SC_AtsIndex_t      NewAtsIndex; /* the index of the ats to switch to*/
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&BufPtr->Msg, sizeof(SC_NoArgsCmd_t)))
+    /* make sure that an ATS is running on the ATP */
+    if (SC_AtsNumIsValid(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum)
+        && SC_OperData.AtsCtrlBlckAddr->AtpState == SC_Status_EXECUTING)
     {
-        /* make sure that an ATS is running on the ATP */
-        if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_EXECUTING)
+        /* get the ATS to switch to */
+        NewAtsIndex = SC_ToggleAtsIndex();
+        AtsInfoPtr  = SC_GetAtsInfoObject(NewAtsIndex);
+
+        /* Now check to see if the new ATS has commands in it */
+        if (AtsInfoPtr->NumberOfCommands > 0)
         {
-            /* get the ATS to switch to */
-            NewAtsIndex = SC_ToggleAtsIndex();
+            /* set the global switch pend flag */
+            SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = true;
 
-            /* Now check to see if the new ATS has commands in it */
-            if (SC_OperData.AtsInfoTblAddr[NewAtsIndex].NumberOfCommands > 0)
-            {
-                /* set the global switch pend flag */
-                SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = true;
+            /* update the command counter */
+            SC_OperData.HkPacket.Payload.CmdCtr++;
 
-                /* update the command counter */
-                SC_OperData.HkPacket.CmdCtr++;
-
-                CFE_EVS_SendEvent(SC_SWITCH_ATS_CMD_INF_EID, CFE_EVS_EventType_INFORMATION, "Switch ATS is Pending");
-            }
-            else
-            { /* the other ATS does not have any commands in it */
-
-                CFE_EVS_SendEvent(SC_SWITCH_ATS_CMD_NOT_LDED_ERR_EID, CFE_EVS_EventType_ERROR,
-                                  "Switch ATS Failure: Destination ATS Not Loaded");
-
-                /* update command error counter */
-                SC_OperData.HkPacket.CmdErrCtr++;
-
-                SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = false;
-
-            } /* end if */
+            CFE_EVS_SendEvent(SC_SWITCH_ATS_CMD_INF_EID, CFE_EVS_EventType_INFORMATION, "Switch ATS is Pending");
         }
         else
-        { /* the ATP is not currently executing any commands */
+        { /* the other ATS does not have any commands in it */
 
-            CFE_EVS_SendEvent(SC_SWITCH_ATS_CMD_IDLE_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Switch ATS Rejected: ATP is idle");
+            CFE_EVS_SendEvent(SC_SWITCH_ATS_CMD_NOT_LDED_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "Switch ATS Failure: Destination ATS Not Loaded");
 
-            /* update the command error counter */
-            SC_OperData.HkPacket.CmdErrCtr++;
+            /* update command error counter */
+            SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
             SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = false;
 
         } /* end if */
     }
+    else
+    { /* the ATP is not currently executing any commands */
+
+        CFE_EVS_SendEvent(SC_SWITCH_ATS_CMD_IDLE_ERR_EID, CFE_EVS_EventType_ERROR, "Switch ATS Rejected: ATP is idle");
+
+        /* update the command error counter */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+        SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = false;
+
+    } /* end if */
+
+    return CFE_SUCCESS;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -356,23 +381,25 @@ void SC_GroundSwitchCmd(const CFE_SB_Buffer_t *BufPtr)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 void SC_ServiceSwitchPend(void)
 {
-    uint16 NewAtsIndex; /* the ats index that we are switching to */
-    uint16 OldAtsIndex; /* the ats index we are switching from */
+    SC_AtsIndex_t      NewAtsIndex; /* the ats index that we are switching to */
+    SC_AtsIndex_t      OldAtsIndex; /* the ats index we are switching from */
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
     /*
      **  See if it is time to switch the ATS
      */
-    if (SC_CompareAbsTime(SC_AppData.NextCmdTime[SC_ATP], SC_AppData.CurrentTime))
+    if (SC_CompareAbsTime(SC_AppData.NextCmdTime[SC_Process_ATP], SC_AppData.CurrentTime))
     {
         /* make sure that an ATS is still running on the ATP */
-        if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_EXECUTING)
+        if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_Status_EXECUTING)
         {
             /* get the ATS number to switch to and from */
-            OldAtsIndex = SC_ATS_NUM_TO_INDEX(SC_OperData.AtsCtrlBlckAddr->AtsNumber);
+            OldAtsIndex = SC_AtsNumToIndex(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum);
             NewAtsIndex = SC_ToggleAtsIndex();
+            AtsInfoPtr  = SC_GetAtsInfoObject(NewAtsIndex);
 
             /* Now check to see if the new ATS has commands in it */
-            if (SC_OperData.AtsInfoTblAddr[NewAtsIndex].NumberOfCommands > 0)
+            if (AtsInfoPtr->NumberOfCommands > 0)
             {
                 /* stop the current ATS */
                 SC_KillAts();
@@ -385,18 +412,21 @@ void SC_ServiceSwitchPend(void)
                  */
                 if (SC_BeginAts(NewAtsIndex, 1))
                 {
-                    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_EXECUTING;
+                    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_Status_EXECUTING;
 
-                    CFE_EVS_SendEvent(SC_ATS_SERVICE_SWTCH_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                      "ATS Switched from %c to %c", (OldAtsIndex ? 'B' : 'A'),
-                                      (NewAtsIndex ? 'B' : 'A'));
+                    CFE_EVS_SendEvent(SC_ATS_SERVICE_SWTCH_INF_EID,
+                                      CFE_EVS_EventType_INFORMATION,
+                                      "ATS Switched from %c to %c",
+                                      SC_IDX_AS_CHAR(OldAtsIndex),
+                                      SC_IDX_AS_CHAR(NewAtsIndex));
 
                 } /* end if */
             }
             else
             { /* the other ATS does not have any commands in it */
 
-                CFE_EVS_SendEvent(SC_SERVICE_SWITCH_ATS_CMD_LDED_ERR_EID, CFE_EVS_EventType_ERROR,
+                CFE_EVS_SendEvent(SC_SERVICE_SWITCH_ATS_CMD_LDED_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
                                   "Switch ATS Failure: Destination ATS is empty");
             } /* end if */
         }
@@ -405,7 +435,8 @@ void SC_ServiceSwitchPend(void)
             /* this should only happen if the switch flag gets */
             /* corrupted some how                              */
 
-            CFE_EVS_SendEvent(SC_ATS_SERVICE_SWITCH_IDLE_ERR_EID, CFE_EVS_EventType_ERROR,
+            CFE_EVS_SendEvent(SC_ATS_SERVICE_SWITCH_IDLE_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
                               "Switch ATS Rejected: ATP is idle");
         } /* end if */
 
@@ -423,18 +454,20 @@ void SC_ServiceSwitchPend(void)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 bool SC_InlineSwitch(void)
 {
-    uint16 NewAtsIndex; /* the index of the ats to switch to*/
-    uint16 OldAtsIndex; /* the index of the ats to switch from*/
-    bool   ReturnCode;  /* return code for function */
+    SC_AtsIndex_t      NewAtsIndex; /* the index of the ats to switch to*/
+    SC_AtsIndex_t      OldAtsIndex; /* the index of the ats to switch from*/
+    bool               ReturnCode;  /* return code for function */
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
     /* figure out which ATS to switch to */
     NewAtsIndex = SC_ToggleAtsIndex();
 
     /* Save the ATS number to switch FROM */
-    OldAtsIndex = SC_ATS_NUM_TO_INDEX(SC_OperData.AtsCtrlBlckAddr->AtsNumber);
+    OldAtsIndex = SC_AtsNumToIndex(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum);
 
     /* Now check to see if the new ATS has commands in it */
-    if (SC_OperData.AtsInfoTblAddr[NewAtsIndex].NumberOfCommands > 0)
+    AtsInfoPtr = SC_GetAtsInfoObject(NewAtsIndex);
+    if (AtsInfoPtr->NumberOfCommands > 0)
     {
         /*
          ** Stop the current ATS
@@ -446,15 +479,18 @@ bool SC_InlineSwitch(void)
          */
         if (SC_BeginAts(NewAtsIndex, 0))
         {
-            SC_OperData.AtsCtrlBlckAddr->AtpState = SC_STARTING;
+            SC_OperData.AtsCtrlBlckAddr->AtpState = SC_Status_STARTING;
 
-            CFE_EVS_SendEvent(SC_ATS_INLINE_SWTCH_INF_EID, CFE_EVS_EventType_INFORMATION, "ATS Switched from %c to %c",
-                              (OldAtsIndex ? 'B' : 'A'), (NewAtsIndex ? 'B' : 'A'));
+            CFE_EVS_SendEvent(SC_ATS_INLINE_SWTCH_INF_EID,
+                              CFE_EVS_EventType_INFORMATION,
+                              "ATS Switched from %c to %c",
+                              SC_IDX_AS_CHAR(OldAtsIndex),
+                              SC_IDX_AS_CHAR(NewAtsIndex));
 
             /*
              **  Update the command counter and return code
              */
-            SC_OperData.HkPacket.CmdCtr++;
+            SC_OperData.HkPacket.Payload.CmdCtr++;
             ReturnCode = true;
         }
         else
@@ -463,19 +499,20 @@ bool SC_InlineSwitch(void)
             /*
              ** update the command error counter
              */
-            SC_OperData.HkPacket.CmdErrCtr++;
+            SC_OperData.HkPacket.Payload.CmdErrCtr++;
             ReturnCode = false;
 
         } /* end if */
     }
     else
     { /* the other ATS does not have any commands in it */
-        CFE_EVS_SendEvent(SC_ATS_INLINE_SWTCH_NOT_LDED_ERR_EID, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(SC_ATS_INLINE_SWTCH_NOT_LDED_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "Switch ATS Failure: Destination ATS Not Loaded");
         /*
          ** update the ATS error counter
          */
-        SC_OperData.HkPacket.CmdErrCtr++;
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
         ReturnCode = false;
 
     } /* end if */
@@ -483,7 +520,7 @@ bool SC_InlineSwitch(void)
     /* clear out the global ground-switch pend flag */
     SC_OperData.AtsCtrlBlckAddr->SwitchPendFlag = false;
 
-    return (ReturnCode);
+    return ReturnCode;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -491,128 +528,145 @@ bool SC_InlineSwitch(void)
 /* Jump an ATS forward in time                                     */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_JumpAtsCmd(const CFE_SB_Buffer_t *BufPtr)
+CFE_Status_t SC_JumpAtsCmd(const SC_JumpAtsCmd_t *Cmd)
 {
-    SC_AtsEntryHeader_t *Entry;       /* ATS table entry pointer */
-    int32                EntryIndex;  /* ATS entry location in table */
-    SC_AbsTimeTag_t      JumpTime;    /* the time to jump to in the ATS */
-    SC_AbsTimeTag_t      ListCmdTime; /* list entry execution time */
-    uint16               AtsIndex;    /* index of the ATS that is running */
-    int32                TimeIndex;   /* the current time buffer index */
-    int32                CmdIndex;    /* ATS command index (cmd num - 1) */
-    char                 TimeBuffer[CFE_TIME_PRINTED_STRING_SIZE];
-    CFE_TIME_SysTime_t   NewTime;
-    uint16               NumSkipped;
+    SC_AtsEntryHeader_t          *Entry;        /* ATS table entry pointer */
+    SC_AtsCmdEntryOffsetRecord_t *CmdOffsetRec; /* ATS entry location in table */
+    SC_AbsTimeTag_t               JumpTime;     /* the time to jump to in the ATS */
+    SC_AbsTimeTag_t               ListCmdTime;  /* list entry execution time */
+    SC_AtsIndex_t                 AtsIndex;     /* index of the ATS that is running */
+    SC_SeqIndex_t                 TimeIndex;    /* the current time buffer index */
+    SC_CommandIndex_t             CmdIndex;     /* ATS command index (cmd num - 1) */
+    char                          TimeBuffer[CFE_TIME_PRINTED_STRING_SIZE];
+    CFE_TIME_SysTime_t            NewTime;
+    uint16                        NumSkipped;
+    SC_AtsInfoTable_t            *AtsInfoPtr;
+    SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
 
-    if (SC_VerifyCmdLength(&BufPtr->Msg, sizeof(SC_JumpAtsCmd_t)))
+    if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_Status_EXECUTING)
     {
-        if (SC_OperData.AtsCtrlBlckAddr->AtpState == SC_EXECUTING)
+        JumpTime   = Cmd->Payload.NewTime;
+        AtsIndex   = SC_AtsNumToIndex(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum);
+        AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+
+        /*
+         ** Loop through the commands until a time tag is found
+         ** that has a time greater than or equal to the current time OR
+         ** all of the commands have been skipped
+         */
+        TimeIndex  = SC_SEQUENCE_IDX_FIRST;
+        CmdIndex   = SC_COMMAND_IDX_C(0); /* updated in loop */
+        NumSkipped = 0;
+
+        while (SC_IDX_WITHIN_LIMIT(TimeIndex, AtsInfoPtr->NumberOfCommands))
         {
-            JumpTime = ((SC_JumpAtsCmd_t *)BufPtr)->NewTime;
-            AtsIndex = SC_ATS_NUM_TO_INDEX(SC_OperData.AtsCtrlBlckAddr->AtsNumber);
-
-            /*
-             ** Loop through the commands until a time tag is found
-             ** that has a time greater than or equal to the current time OR
-             ** all of the commands have been skipped
-             */
-            TimeIndex  = 0;
-            NumSkipped = 0;
-
-            while (TimeIndex < SC_OperData.AtsInfoTblAddr[AtsIndex].NumberOfCommands)
+            /* first get the cmd index at this list entry */
+            CmdIndex = SC_CommandNumToIndex(SC_GetAtsCommandNumAtSeq(AtsIndex, TimeIndex)->CmdNum);
+            if (!SC_AtsCommandIndexIsValid(CmdIndex))
             {
-                /* first get the cmd index at this list entry */
-                CmdIndex = SC_ATS_CMD_NUM_TO_INDEX(SC_AppData.AtsTimeIndexBuffer[AtsIndex][TimeIndex]);
-                /* then get the entry index from the cmd index table */
-                EntryIndex = SC_AppData.AtsCmdIndexBuffer[AtsIndex][CmdIndex];
-                /* then get a pointer to the ATS entry data */
-                Entry = (SC_AtsEntryHeader_t *)&SC_OperData.AtsTblAddr[AtsIndex][EntryIndex];
-                /* then get cmd execution time from the ATS entry */
-                ListCmdTime = SC_GetAtsEntryTime(Entry);
-
-                /* compare ATS jump time to this list entry time */
-                if (SC_CompareAbsTime(JumpTime, ListCmdTime))
-                {
-                    /* jump time is greater than this list entry time */
-
-                    /*
-                    ** If the ATS command is loaded and ready to run, then
-                    **  mark the command as being skipped
-                    **  if the command has any other status, SC_SKIPPED, SC_EXECUTED,
-                    **   etc, then leave the status alone.
-                    */
-                    if (SC_OperData.AtsCmdStatusTblAddr[AtsIndex][CmdIndex] == SC_LOADED)
-                    {
-                        SC_OperData.AtsCmdStatusTblAddr[AtsIndex][CmdIndex] = SC_SKIPPED;
-                        NumSkipped++;
-                    }
-
-                    TimeIndex++;
-                }
-                else
-                {
-                    /* jump time is less than or equal to this list entry */
-                    CFE_EVS_SendEvent(SC_JUMPATS_CMD_LIST_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                      "Jump Cmd: Jump time less than or equal to list entry %d", CmdIndex);
-                    break;
-                }
+                SC_IDX_INCREMENT(TimeIndex);
+                continue;
             }
 
-            /*
-             ** Check to see if the whole ATS was skipped
-             */
-            if (TimeIndex == SC_OperData.AtsInfoTblAddr[AtsIndex].NumberOfCommands)
+            /* then get the entry index from the cmd index table */
+            CmdOffsetRec = SC_GetAtsEntryOffsetForCmd(AtsIndex, CmdIndex);
+            /* then get a pointer to the ATS entry data */
+            Entry        = &SC_GetAtsEntryAtOffset(AtsIndex, CmdOffsetRec->Offset)->Header;
+            /* then get cmd execution time from the ATS entry */
+            ListCmdTime  = SC_GetAtsEntryTime(Entry);
+
+            /* compare ATS jump time to this list entry time */
+            if (SC_CompareAbsTime(JumpTime, ListCmdTime))
             {
-                CFE_EVS_SendEvent(SC_JUMPATS_CMD_STOPPED_ERR_EID, CFE_EVS_EventType_ERROR,
-                                  "Jump Cmd: All ATS commands were skipped, ATS stopped");
+                /* jump time is greater than this list entry time */
 
-                SC_OperData.HkPacket.CmdErrCtr++;
+                /*
+                ** If the ATS command is loaded and ready to run, then
+                **  mark the command as being skipped
+                **  if the command has any other status, SC_Status_SKIPPED, SC_Status_EXECUTED,
+                **   etc, then leave the status alone.
+                */
+                StatusEntryPtr = SC_GetAtsStatusEntryForCommand(AtsIndex, CmdIndex);
+                if (StatusEntryPtr->Status == SC_Status_LOADED)
+                {
+                    StatusEntryPtr->Status = SC_Status_SKIPPED;
+                    NumSkipped++;
+                }
 
-                /* stop the ats */
-                SC_KillAts();
+                SC_IDX_INCREMENT(TimeIndex);
             }
             else
-            { /* there is at least one command to execute */
+            {
+                /* jump time is less than or equal to this list entry */
+                CFE_EVS_SendEvent(SC_JUMPATS_CMD_LIST_INF_EID,
+                                  CFE_EVS_EventType_INFORMATION,
+                                  "Jump Cmd: Jump time less than or equal to list entry %u",
+                                  SC_IDX_AS_UINT(CmdIndex));
+                break;
+            }
+        }
 
-                /*
-                 ** Update the ATP Control Block entries.
-                 */
-                SC_OperData.AtsCtrlBlckAddr->CmdNumber    = SC_ATS_CMD_INDEX_TO_NUM(CmdIndex);
-                SC_OperData.AtsCtrlBlckAddr->TimeIndexPtr = TimeIndex;
+        /*
+         ** Check to see if the whole ATS was skipped
+         */
+        if (!SC_IDX_WITHIN_LIMIT(TimeIndex, AtsInfoPtr->NumberOfCommands))
+        {
+            CFE_EVS_SendEvent(SC_JUMPATS_CMD_STOPPED_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "Jump Cmd: All ATS commands were skipped, ATS stopped");
 
-                /*
-                 ** Set the next command time for the ATP
-                 */
-                SC_AppData.NextCmdTime[SC_ATP] = ListCmdTime;
+            SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
-                SC_OperData.HkPacket.CmdCtr++;
-
-                /* print out the date in a readable format */
-                NewTime.Seconds    = ListCmdTime;
-                NewTime.Subseconds = 0;
-
-                CFE_TIME_Print((char *)&TimeBuffer, NewTime);
-
-                CFE_EVS_SendEvent(SC_JUMP_ATS_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                  "Next ATS command time in the ATP was set to %s", TimeBuffer);
-                if (NumSkipped > 0)
-                {
-                    /* We skipped come commands, but not all of them */
-                    CFE_EVS_SendEvent(SC_JUMP_ATS_SKIPPED_DBG_EID, CFE_EVS_EventType_DEBUG,
-                                      "Jump Cmd: Skipped %d ATS commands", NumSkipped);
-                }
-
-            } /* end if */
+            /* stop the ats */
+            SC_KillAts();
         }
         else
-        { /*  There is not a running ATS */
+        { /* there is at least one command to execute */
 
-            CFE_EVS_SendEvent(SC_JUMPATS_CMD_NOT_ACT_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "ATS Jump Failed: No active ATS");
-            SC_OperData.HkPacket.CmdErrCtr++;
+            /*
+             ** Update the ATP Control Block entries.
+             */
+            SC_OperData.AtsCtrlBlckAddr->CmdNumber    = SC_CommandIndexToNum(CmdIndex);
+            SC_OperData.AtsCtrlBlckAddr->TimeIndexPtr = TimeIndex;
+
+            /*
+             ** Set the next command time for the ATP
+             */
+            SC_AppData.NextCmdTime[SC_Process_ATP] = ListCmdTime;
+
+            SC_OperData.HkPacket.Payload.CmdCtr++;
+
+            /* print out the date in a readable format */
+            NewTime.Seconds    = ListCmdTime;
+            NewTime.Subseconds = 0;
+
+            CFE_TIME_Print((char *)&TimeBuffer, NewTime);
+
+            CFE_EVS_SendEvent(SC_JUMP_ATS_INF_EID,
+                              CFE_EVS_EventType_INFORMATION,
+                              "Next ATS command time in the ATP was set to %s",
+                              TimeBuffer);
+            if (NumSkipped > 0)
+            {
+                /* We skipped come commands, but not all of them */
+                CFE_EVS_SendEvent(SC_JUMP_ATS_SKIPPED_DBG_EID,
+                                  CFE_EVS_EventType_DEBUG,
+                                  "Jump Cmd: Skipped %d ATS commands",
+                                  NumSkipped);
+            }
 
         } /* end if */
     }
+
+    else
+    { /*  There is not a running ATS */
+
+        CFE_EVS_SendEvent(SC_JUMPATS_CMD_NOT_ACT_ERR_EID, CFE_EVS_EventType_ERROR, "ATS Jump Failed: No active ATS");
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+    } /* end if */
+
+    return CFE_SUCCESS;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -620,31 +674,34 @@ void SC_JumpAtsCmd(const CFE_SB_Buffer_t *BufPtr)
 /* Continue ATS on Checksum Failure Cmd                            */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_ContinueAtsOnFailureCmd(const CFE_SB_Buffer_t *BufPtr)
+CFE_Status_t SC_ContinueAtsOnFailureCmd(const SC_ContinueAtsOnFailureCmd_t *Cmd)
 {
-    uint16 State;
+    SC_AtsCont_Enum_t State;
 
-    if (SC_VerifyCmdLength(&BufPtr->Msg, sizeof(SC_SetContinueAtsOnFailureCmd_t)))
+    State = Cmd->Payload.ContinueState;
+
+    if (State != SC_AtsCont_TRUE && State != SC_AtsCont_FALSE)
     {
-        State = ((SC_SetContinueAtsOnFailureCmd_t *)BufPtr)->ContinueState;
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
-        if (State != SC_CONTINUE_TRUE && State != SC_CONTINUE_FALSE)
-        {
-            SC_OperData.HkPacket.CmdErrCtr++;
-
-            CFE_EVS_SendEvent(SC_CONT_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Continue ATS On Failure command  failed, invalid state: %d", State);
-        }
-        else
-        {
-            SC_OperData.HkPacket.ContinueAtsOnFailureFlag = State;
-
-            SC_OperData.HkPacket.CmdCtr++;
-
-            CFE_EVS_SendEvent(SC_CONT_CMD_DEB_EID, CFE_EVS_EventType_DEBUG,
-                              "Continue-ATS-On-Failure command, State: %d", State);
-        }
+        CFE_EVS_SendEvent(SC_CONT_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Continue ATS On Failure command  failed, invalid state: %lu",
+                          (unsigned long)State);
     }
+    else
+    {
+        SC_OperData.HkPacket.Payload.ContinueAtsOnFailureFlag = State;
+
+        SC_OperData.HkPacket.Payload.CmdCtr++;
+
+        CFE_EVS_SendEvent(SC_CONT_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Continue-ATS-On-Failure command, State: %lu",
+                          (unsigned long)State);
+    }
+
+    return CFE_SUCCESS;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -652,67 +709,78 @@ void SC_ContinueAtsOnFailureCmd(const CFE_SB_Buffer_t *BufPtr)
 /* Append to selected ATS                                          */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_AppendAtsCmd(const CFE_SB_Buffer_t *BufPtr)
+CFE_Status_t SC_AppendAtsCmd(const SC_AppendAtsCmd_t *Cmd)
 {
-    SC_AppendAtsCmd_t *AppendCmd = (SC_AppendAtsCmd_t *)BufPtr;
-    uint16             AtsIndex; /* index (not ID) of target ATS */
+    SC_AtsIndex_t      AtsIndex; /* index (not ID) of target ATS */
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&BufPtr->Msg, sizeof(SC_AppendAtsCmd_t)))
+    if (!SC_AtsNumIsValid(Cmd->Payload.AtsNum))
     {
-        if ((AppendCmd->AtsId == 0) || (AppendCmd->AtsId > SC_NUMBER_OF_ATS))
-        {
-            /* invalid target ATS selection */
-            SC_OperData.HkPacket.CmdErrCtr++;
+        /* invalid target ATS selection */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
 
-            CFE_EVS_SendEvent(SC_APPEND_CMD_ARG_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Append ATS error: invalid ATS ID = %d", AppendCmd->AtsId);
+        CFE_EVS_SendEvent(SC_APPEND_CMD_ARG_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Append ATS error: invalid ATS ID = %u",
+                          SC_IDNUM_AS_UINT(Cmd->Payload.AtsNum));
 
-            return;
-        }
-
-        /* create base zero array index from base one ID value */
-        AtsIndex = SC_ATS_ID_TO_INDEX(AppendCmd->AtsId);
-
-        if (SC_OperData.AtsInfoTblAddr[AtsIndex].NumberOfCommands == 0)
-        {
-            /* target ATS table is empty */
-            SC_OperData.HkPacket.CmdErrCtr++;
-
-            CFE_EVS_SendEvent(SC_APPEND_CMD_TGT_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Append ATS %c error: ATS table is empty", 'A' + AtsIndex);
-        }
-        else if (SC_OperData.HkPacket.AppendEntryCount == 0)
-        {
-            /* append table is empty */
-            SC_OperData.HkPacket.CmdErrCtr++;
-
-            CFE_EVS_SendEvent(SC_APPEND_CMD_SRC_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Append ATS %c error: Append table is empty", 'A' + AtsIndex);
-        }
-        else if ((SC_OperData.AtsInfoTblAddr[AtsIndex].AtsSize + SC_AppData.AppendWordCount) > SC_ATS_BUFF_SIZE32)
-        {
-            /* not enough room in ATS buffer for Append table data */
-            SC_OperData.HkPacket.CmdErrCtr++;
-
-            CFE_EVS_SendEvent(SC_APPEND_CMD_FIT_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Append ATS %c error: ATS size = %d, Append size = %d, ATS buffer = %d", 'A' + AtsIndex,
-                              (int)SC_OperData.AtsInfoTblAddr[AtsIndex].AtsSize, SC_AppData.AppendWordCount,
-                              SC_ATS_BUFF_SIZE32);
-        }
-        else
-        {
-            /* store ATS selection from most recent ATS Append command */
-            SC_OperData.HkPacket.AppendCmdArg = AppendCmd->AtsId;
-
-            /* copy append data and re-calc timing data */
-            SC_ProcessAppend(AtsIndex);
-
-            /* increment command success counter */
-            SC_OperData.HkPacket.CmdCtr++;
-
-            CFE_EVS_SendEvent(SC_APPEND_CMD_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "Append ATS %c command: %d ATS entries appended", 'A' + AtsIndex,
-                              SC_OperData.HkPacket.AppendEntryCount);
-        }
+        return CFE_SUCCESS;
     }
+
+    /* create base zero array index from base one ID value */
+    AtsIndex   = SC_AtsNumToIndex(Cmd->Payload.AtsNum);
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+
+    if (AtsInfoPtr->NumberOfCommands == 0)
+    {
+        /* target ATS table is empty */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+        CFE_EVS_SendEvent(SC_APPEND_CMD_TGT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Append ATS %c error: ATS table is empty",
+                          SC_IDX_AS_CHAR(AtsIndex));
+    }
+    else if (SC_OperData.HkPacket.Payload.AppendEntryCount == 0)
+    {
+        /* append table is empty */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+        CFE_EVS_SendEvent(SC_APPEND_CMD_SRC_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Append ATS %c error: Append table is empty",
+                          SC_IDX_AS_CHAR(AtsIndex));
+    }
+    else if ((AtsInfoPtr->AtsSize + SC_AppData.AppendWordCount) > SC_ATS_BUFF_SIZE32)
+    {
+        /* not enough room in ATS buffer for Append table data */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+        CFE_EVS_SendEvent(SC_APPEND_CMD_FIT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Append ATS %c error: ATS size = %d, Append size = %d, ATS buffer = %d",
+                          SC_IDX_AS_CHAR(AtsIndex),
+                          (int)AtsInfoPtr->AtsSize,
+                          SC_AppData.AppendWordCount,
+                          SC_ATS_BUFF_SIZE32);
+    }
+    else
+    {
+        /* store ATS selection from most recent ATS Append command */
+        SC_OperData.HkPacket.Payload.AppendCmdArg = Cmd->Payload.AtsNum;
+
+        /* copy append data and re-calc timing data */
+        SC_ProcessAppend(AtsIndex);
+
+        /* increment command success counter */
+        SC_OperData.HkPacket.Payload.CmdCtr++;
+
+        CFE_EVS_SendEvent(SC_APPEND_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Append ATS %c command: %d ATS entries appended",
+                          SC_IDX_AS_CHAR(AtsIndex),
+                          SC_OperData.HkPacket.Payload.AppendEntryCount);
+    }
+
+    return CFE_SUCCESS;
 }

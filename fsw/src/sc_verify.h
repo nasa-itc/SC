@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -36,12 +35,12 @@
  * Macro Definitions
  *************************************************************************/
 
-#ifndef SC_MAX_CMDS_PER_SEC
-#error SC_MAX_CMDS_PER_SEC must be defined!
-#elif (SC_MAX_CMDS_PER_SEC > 65535)
-#error SC_MAX_CMDS_PER_SEC cannot be greater than 65535!
-#elif (SC_MAX_CMDS_PER_SEC < 1)
-#error SC_MAX_CMDS_PER_SEC cannot be less than 1!
+#ifndef SC_MAX_CMDS_PER_WAKEUP
+#error SC_MAX_CMDS_PER_WAKEUP must be defined!
+#elif (SC_MAX_CMDS_PER_WAKEUP > 65535)
+#error SC_MAX_CMDS_PER_WAKEUP cannot be greater than 65535!
+#elif (SC_MAX_CMDS_PER_WAKEUP < 1)
+#error SC_MAX_CMDS_PER_WAKEUP cannot be less than 1!
 #endif
 
 #ifndef SC_NUMBER_OF_RTS
@@ -189,24 +188,18 @@
 
 #ifndef SC_CONT_ON_FAILURE_START
 #error SC_CONT_ON_FAILURE_START must be defined!
-#elif ((SC_CONT_ON_FAILURE_START != true) && (SC_CONT_ON_FAILURE_START != false))
-#error SC_CONT_ON_FAILURE_START must be either true or false!
+#elif ((SC_CONT_ON_FAILURE_START != SC_AtsCont_TRUE) && (SC_CONT_ON_FAILURE_START != SC_AtsCont_FALSE))
+#error SC_CONT_ON_FAILURE_START must be either SC_AtsCont_TRUE or SC_AtsCont_FALSE!
 #endif
 
 #ifndef SC_TIME_TO_USE
 #error SC_TIME_TO_USE must be defined!
-#elif (SC_TIME_TO_USE != SC_USE_CFE_TIME)
-#if (SC_TIME_TO_USE != SC_USE_TAI)
-#if (SC_TIME_TO_USE != SC_USE_UTC)
-#error SC_TIME_TO_USE must be either SC_USE_CFE_TIME, SC_USE_TAI or SC_USE_UTC!
+#elif (SC_TIME_TO_USE != SC_TimeRef_USE_CFE_TIME)
+#if (SC_TIME_TO_USE != SC_TimeRef_USE_TAI)
+#if (SC_TIME_TO_USE != SC_TimeRef_USE_UTC)
+#error SC_TIME_TO_USE must be either SC_TimeRef_USE_CFE_TIME, SC_TimeRef_USE_TAI or SC_TimeRef_USE_UTC!
 #endif
 #endif
-#endif
-
-#ifndef SC_ENABLE_GROUP_COMMANDS
-#error SC_ENABLE_GROUP_COMMANDS must be defined!
-#elif ((SC_ENABLE_GROUP_COMMANDS != true) && (SC_ENABLE_GROUP_COMMANDS != false))
-#error SC_ENABLE_GROUP_COMMANDS must be either true or false!
 #endif
 
 #ifndef SC_MISSION_REV

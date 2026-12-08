@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -19,29 +18,11 @@
 
 /**
  * @file
- *   This file contains the message ID's used by Stored Command
+ *  The CFS Data Storage (DS) Application Topic IDs
  */
-#ifndef SC_MSGIDS_H
-#define SC_MSGIDS_H
+#ifndef DEFAULT_SC_TOPICID_VALUES_H
+#define DEFAULT_SC_TOPICID_VALUES_H
 
-/**
- * \defgroup cfssccmdmid CFS Stored Command Command Message IDs
- * \{
- */
-
-#define SC_CMD_MID        (0x18A9) /**< \brief Msg ID for cmds to SC   */
-#define SC_SEND_HK_MID    (0x18AA) /**< \brief Msg ID to request SC HK */
-#define SC_1HZ_WAKEUP_MID (0x18AB) /**< \brief Msg ID to receive the 1Hz */
-
-/**\}*/
-
-/**
- * \defgroup cfssctlmmid CFS Stored Command Telemetry Message IDs
- * \{
- */
-
-#define SC_HK_TLM_MID (0x08AA) /**< \brief Msg ID to send telemtry down on */
-
-/**\}*/
+#define CFE_MISSION_SC_TIDVAL(x) DEFAULT_CFE_MISSION_SC_##x##_TOPICID
 
 #endif

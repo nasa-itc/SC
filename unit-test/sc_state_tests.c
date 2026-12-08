@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -21,7 +20,6 @@
  * Includes
  */
 
-#include "sc_rts.h"
 #include "sc_app.h"
 #include "sc_cmds.h"
 #include "sc_state.h"
@@ -40,24 +38,13 @@
 #include "utassert.h"
 #include "utstubs.h"
 
-/* sc_state_tests globals */
-uint8 call_count_CFE_EVS_SendEvent;
-
-uint32 SC_ATSRQ_TEST_GlobalAtsCmdStatus[SC_NUMBER_OF_ATS];
-
-SC_AtsInfoTable_t SC_ATSRQ_TEST_GlobalAtsInfoTable[2];
-
-SC_AtpControlBlock_t SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-SC_RtsInfoEntry_t SC_STATE_TEST_GlobalRtsInfoTbl[SC_NUMBER_OF_RTS];
-
-SC_RtpControlBlock_t SC_STATE_TEST_GlobalRtsCtrlBlck;
-
 /*
  * Function Definitions
  */
 uint8 SC_STATE_TEST_GetTotalMsgLengthHook_RunCount;
-int32 SC_STATE_TEST_CFE_SB_GetTotalMsgLengthHook(void *UserObj, int32 StubRetcode, uint32 CallCount,
+int32 SC_STATE_TEST_CFE_SB_GetTotalMsgLengthHook(void                   *UserObj,
+                                                 int32                   StubRetcode,
+                                                 uint32                  CallCount,
                                                  const UT_StubContext_t *Context)
 {
     SC_STATE_TEST_GetTotalMsgLengthHook_RunCount += 1;
@@ -70,259 +57,89 @@ int32 SC_STATE_TEST_CFE_SB_GetTotalMsgLengthHook(void *UserObj, int32 StubRetcod
 
 void SC_GetNextRtsTime_Test_Nominal(void)
 {
-    SC_InitTables();
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[0].RtsStatus       = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[0].NextCommandTime = SC_MAX_TIME;
+    RtsInfoPtr->RtsStatus            = SC_Status_EXECUTING;
+    RtsInfoPtr->NextCommandTgtWakeup = SC_MAX_WAKEUP_CNT;
 
     /* Execute the function being tested */
-    SC_GetNextRtsTime();
+    UtAssert_VOIDCALL(SC_GetNextRtsTime());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsCtrlBlckAddr->RtsNumber == 1, "SC_OperData.RtsCtrlBlckAddr->RtsNumber == 1");
-    UtAssert_True(SC_AppData.NextCmdTime[1] == SC_MAX_TIME, "SC_AppData.NextCmdTime[1] == SC_MAX_TIME");
+    SC_Assert_ID_VALUE(SC_OperData.RtsCtrlBlckAddr->CurrRtsNum, 1);
+    UtAssert_True(SC_AppData.NextCmdTime[SC_Process_RTP] == SC_MAX_WAKEUP_CNT,
+                  "SC_AppData.NextCmdTime[SC_Process_RTP] == SC_MAX_WAKEUP_CNT");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
-void SC_GetNextRtsTime_Test_InvalidRtsNumber(void)
+void SC_GetNextRtsTime_Test_InvalidRtsNum(void)
 {
-    uint8 i;
-
-    SC_InitTables();
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
+    uint8              i;
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
     for (i = 0; i < SC_NUMBER_OF_RTS; i++)
     {
-        SC_OperData.RtsInfoTblAddr[i].RtsStatus = -1;
+        RtsInfoPtr = SC_GetRtsInfoObject(SC_RTS_IDX_C(i));
+
+        RtsInfoPtr->RtsStatus = (SC_Status_Enum_t)(-1);
     }
 
     /* Execute the function being tested */
-    SC_GetNextRtsTime();
+    UtAssert_VOIDCALL(SC_GetNextRtsTime());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsCtrlBlckAddr->RtsNumber == SC_INVALID_RTS_NUMBER,
-                  "SC_OperData.RtsCtrlBlckAddr->RtsNumber == SC_INVALID_RTS_NUMBER");
-    UtAssert_True(SC_AppData.NextCmdTime[SC_RTP] == SC_MAX_TIME, "SC_AppData.NextCmdTime[SC_RTP] == SC_MAX_TIME");
+    SC_Assert_ID_EQ(SC_OperData.RtsCtrlBlckAddr->CurrRtsNum, SC_RTS_NUM_NULL);
+    UtAssert_True(SC_AppData.NextCmdTime[SC_Process_RTP] == SC_MAX_WAKEUP_CNT,
+                  "SC_AppData.NextCmdTime[SC_Process_RTP] == SC_MAX_WAKEUP_CNT");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextRtsTime_Test_RtsPriority(void)
 {
-    SC_InitTables();
+    SC_RtsInfoEntry_t *RtsInfoPtr0;
+    SC_RtsInfoEntry_t *RtsInfoPtr1;
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    RtsInfoPtr0 = SC_GetRtsInfoObject(SC_RTS_IDX_C(0));
+    RtsInfoPtr1 = SC_GetRtsInfoObject(SC_RTS_IDX_C(1));
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
+    RtsInfoPtr0->RtsStatus            = SC_Status_EXECUTING;
+    RtsInfoPtr0->NextCommandTgtWakeup = SC_MAX_WAKEUP_CNT;
 
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[0].RtsStatus       = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[0].NextCommandTime = SC_MAX_TIME;
-
-    SC_OperData.RtsInfoTblAddr[1].RtsStatus       = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[1].NextCommandTime = SC_MAX_TIME - 1;
+    RtsInfoPtr1->RtsStatus            = SC_Status_EXECUTING;
+    RtsInfoPtr1->NextCommandTgtWakeup = SC_MAX_WAKEUP_CNT - 1;
 
     /* Execute the function being tested */
-    SC_GetNextRtsTime();
+    UtAssert_VOIDCALL(SC_GetNextRtsTime());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsCtrlBlckAddr->RtsNumber == 2, "SC_OperData.RtsCtrlBlckAddr->RtsNumber == 2 ");
-    UtAssert_True(SC_AppData.NextCmdTime[1] == SC_MAX_TIME - 1, "SC_AppData.NextCmdTime[1] == SC_MAX_TIME - 1");
+    SC_Assert_ID_VALUE(SC_OperData.RtsCtrlBlckAddr->CurrRtsNum, 2);
+    UtAssert_True(SC_AppData.NextCmdTime[SC_Process_RTP] == SC_MAX_WAKEUP_CNT - 1,
+                  "SC_AppData.NextCmdTime[SC_Process_RTP] == SC_MAX_WAKEUP_CNT - 1");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_UpdateNextTime_Test_Atp(void)
-{
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_EXECUTING;
-
-    /* Execute the function being tested */
-    SC_UpdateNextTime();
-
-    /* Verify results */
-    UtAssert_True(SC_AppData.NextProcNumber == SC_ATP, "SC_AppData.NextProcNumber == SC_ATP");
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_UpdateNextTime_Test_Atp2(void)
-{
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCtrlBlckAddr->AtpState  = SC_EXECUTING;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber = SC_NUMBER_OF_RTS + 1;
-    SC_AppData.NextCmdTime[SC_RTP]         = 0;
-    SC_AppData.NextCmdTime[SC_ATP]         = 10;
-
-    /* Execute the function being tested */
-    SC_UpdateNextTime();
-
-    /* Verify results */
-    UtAssert_True(SC_AppData.NextProcNumber == SC_ATP, "SC_AppData.NextProcNumber == SC_ATP");
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_UpdateNextTime_Test_Rtp(void)
-{
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber = 10;
-    SC_AppData.NextCmdTime[SC_RTP]         = 0;
-    SC_AppData.NextCmdTime[SC_ATP]         = 10;
-
-    SC_OperData.RtsInfoTblAddr[0].RtsStatus       = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[0].NextCommandTime = 1;
-
-    /* Execute the function being tested */
-    SC_UpdateNextTime();
-
-    /* Verify results */
-    UtAssert_True(SC_AppData.NextProcNumber == SC_RTP, "SC_AppData.NextProcNumber == SC_RTP");
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_UpdateNextTime_Test_RtpAtpPriority(void)
-{
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber = 0;
-    SC_AppData.NextCmdTime[SC_RTP]         = 0;
-    SC_AppData.NextCmdTime[SC_ATP]         = 0;
-
-    SC_OperData.RtsInfoTblAddr[SC_NUMBER_OF_RTS - 1].RtsStatus       = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[SC_NUMBER_OF_RTS - 1].NextCommandTime = 1;
-
-    /* Execute the function being tested */
-    SC_UpdateNextTime();
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextRtsCommand_Test_GetNextCommand(void)
 {
-    SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    size_t               MsgSize;
+    size_t             MsgSize;
+    SC_AtsIndex_t      AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[0] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = 1;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands                                   = 1;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[0][0];
-
-    CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), sizeof(SC_NoArgsCmd_t));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RTS_NUM_C(1);
+    RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
+    AtsInfoPtr->NumberOfCommands            = 1;
 
     /* Give the packet the minimum possible size, to ensure that (CmdOffset < SC_RTS_HDR_WORDS) is met */
     MsgSize = SC_PACKET_MIN_SIZE;
@@ -334,65 +151,39 @@ void SC_GetNextRtsCommand_Test_GetNextCommand(void)
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[0].NextCommandPtr ==
-                      (SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 1) / SC_BYTES_IN_WORD,
-                  "SC_OperData.RtsInfoTblAddr[0].NextCommandPtr == (SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 1) / "
-                  "SC_BYTES_IN_WORD");
+    SC_Assert_IDX_VALUE(RtsInfoPtr->NextCommandPtr, (SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 1) / SC_BYTES_IN_WORD);
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
-void SC_GetNextRtsCommand_Test_RtsNumberZero(void)
+void SC_GetNextRtsCommand_Test_RtsNumZero(void)
 {
-    /* Sets SC_OperData.RtsCtrlBlckAddr->RtsNumber to zero */
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
     UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
-void SC_GetNextRtsCommand_Test_RtsNumberMax(void)
+void SC_GetNextRtsCommand_Test_RtsNumMax(void)
 {
-    SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    size_t               MsgSize;
+    size_t             MsgSize;
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(SC_NUMBER_OF_RTS - 1);
+    SC_AtsIndex_t      AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[SC_NUMBER_OF_RTS - 1] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = SC_NUMBER_OF_RTS;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands                                   = 1;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[SC_NUMBER_OF_RTS - 1][0];
-
-    CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), sizeof(SC_NoArgsCmd_t));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+    RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
+    AtsInfoPtr->NumberOfCommands            = 1;
 
     /* Give the packet the minimum possible size, to ensure that (CmdOffset < SC_RTS_HDR_WORDS) is met */
     MsgSize = SC_PACKET_MIN_SIZE;
@@ -404,46 +195,24 @@ void SC_GetNextRtsCommand_Test_RtsNumberMax(void)
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
-void SC_GetNextRtsCommand_Test_RtsNumberOverMax(void)
+void SC_GetNextRtsCommand_Test_RtsNumOverMax(void)
 {
-    SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    size_t               MsgSize;
+    size_t             MsgSize;
+    SC_AtsIndex_t      AtsIndex = SC_ATS_IDX_C(1);
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[SC_NUMBER_OF_RTS - 1] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                 = 0;
-    SC_AppData.CurrentTime                         = 1;
-    SC_AppData.NextProcNumber                      = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber         = SC_NUMBER_OF_RTS + 1;
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[SC_NUMBER_OF_RTS - 1][0];
-
-    CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), sizeof(SC_NoArgsCmd_t));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
+    AtsInfoPtr->NumberOfCommands            = 1;
 
     /* Give the packet the minimum possible size, to ensure that (CmdOffset < SC_RTS_HDR_WORDS) is met */
     MsgSize = SC_PACKET_MIN_SIZE;
@@ -455,47 +224,28 @@ void SC_GetNextRtsCommand_Test_RtsNumberOverMax(void)
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextRtsCommand_Test_RtsNotExecuting(void)
 {
-    SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    size_t               MsgSize;
+    size_t             MsgSize;
+    SC_AtsIndex_t      AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(SC_NUMBER_OF_RTS - 1);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
+    SC_AtsInfoTable_t *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[SC_NUMBER_OF_RTS - 1] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = SC_NUMBER_OF_RTS;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_IDLE;
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands                                   = 1;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[SC_NUMBER_OF_RTS - 1][0];
-
-    CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), sizeof(SC_NoArgsCmd_t));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+    RtsInfoPtr->RtsStatus                   = SC_Status_IDLE;
+    AtsInfoPtr->NumberOfCommands            = 1;
 
     /* Give the packet the minimum possible size, to ensure that (CmdOffset < SC_RTS_HDR_WORDS) is met */
     MsgSize = SC_PACKET_MIN_SIZE;
@@ -507,49 +257,34 @@ void SC_GetNextRtsCommand_Test_RtsNotExecuting(void)
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextRtsCommand_Test_RtsLengthError(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
     size_t               MsgSize1;
     size_t               MsgSize2;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Cmd Runs passed end of table, RTS %%03d Aborted");
+    uint32               EntryOffsetVal;
+    SC_AtsIndex_t        AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+    SC_AtsInfoTable_t   *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+    RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[0] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = 1;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[0][0];
+    Entry = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    EntryOffsetVal =
+        SC_RTS_BUFF_SIZE32 - SC_RTS_HDR_WORDS - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD);
 
     /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
     CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), SC_PACKET_MAX_SIZE);
@@ -562,73 +297,46 @@ void SC_GetNextRtsCommand_Test_RtsLengthError(void)
     /* Set so checksum will pass in SC_ProcessRtpCommand */
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    SC_OperData.RtsInfoTblAddr[0].NextCommandPtr =
-        (SC_RTS_BUFF_SIZE32 - (SC_RTS_HDR_WORDS)) - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD);
+    AtsInfoPtr->NumberOfCommands = 1;
+    RtsInfoPtr->NextCommandPtr   = SC_ENTRY_OFFSET_C(EntryOffsetVal);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.RtsCmdErrCtr == 1, "SC_OperData.HkPacket.RtsCmdErrCtr == 1");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[0].CmdErrCtr == 1, "SC_OperData.RtsInfoTblAddr[0].CmdErrCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.LastRtsErrSeq == SC_OperData.RtsCtrlBlckAddr->RtsNumber,
-                  "SC_OperData.HkPacket.LastRtsErrSeq == SC_OperData.RtsCtrlBlckAddr->RtsNumber");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsCmdErrCtr == 1, "SC_OperData.HkPacket.Payload.RtsCmdErrCtr == 1");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdErrCtr, 1);
+    SC_Assert_ID_EQ(SC_OperData.HkPacket.Payload.LastRtsErrSeq, SC_OperData.RtsCtrlBlckAddr->CurrRtsNum);
 
-    UtAssert_True(SC_OperData.HkPacket.LastRtsErrCmd ==
-                      SC_OperData.RtsInfoTblAddr[0].NextCommandPtr +
-                          ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD),
-                  "SC_OperData.HkPacket.LastRtsErrCmd == SC_OperData.RtsInfoTblAddr[0].NextCommandPtr + "
-                  "((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD)");
+    EntryOffsetVal += (SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD;
+    SC_Assert_IDX_VALUE(SC_OperData.HkPacket.Payload.LastRtsErrCmd, EntryOffsetVal);
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_LNGTH_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_GetNextRtsCommand_Test_CommandLengthError(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
     size_t               MsgSize1;
     size_t               MsgSize2;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Invalid Length Field in RTS Command, RTS %%03d Aborted. Length: %%u, Max: %%d");
+    uint32               EntryOffsetVal;
+    SC_AtsIndex_t        AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+    SC_AtsInfoTable_t   *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+    RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[0] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = 1;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[0][0];
+    Entry = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    EntryOffsetVal =
+        SC_RTS_BUFF_SIZE32 - SC_RTS_HDR_WORDS - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD);
 
     /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
     CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), SC_PACKET_MAX_SIZE);
@@ -641,139 +349,46 @@ void SC_GetNextRtsCommand_Test_CommandLengthError(void)
     /* Set so checksum will pass in SC_ProcessRtpCommand */
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    SC_OperData.RtsInfoTblAddr[0].NextCommandPtr =
-        (SC_RTS_BUFF_SIZE32 - (SC_RTS_HDR_WORDS)) - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD);
+    AtsInfoPtr->NumberOfCommands = 1;
+    RtsInfoPtr->NextCommandPtr   = SC_ENTRY_OFFSET_C(EntryOffsetVal);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.RtsCmdErrCtr == 1, "SC_OperData.HkPacket.RtsCmdErrCtr == 1");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[0].CmdErrCtr == 1, "SC_OperData.RtsInfoTblAddr[0].CmdErrCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.LastRtsErrSeq == SC_OperData.RtsCtrlBlckAddr->RtsNumber,
-                  "SC_OperData.HkPacket.LastRtsErrSeq == SC_OperData.RtsCtrlBlckAddr->RtsNumber");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsCmdErrCtr == 1, "SC_OperData.HkPacket.Payload.RtsCmdErrCtr == 1");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdErrCtr, 1);
+    SC_Assert_ID_EQ(SC_OperData.HkPacket.Payload.LastRtsErrSeq, SC_OperData.RtsCtrlBlckAddr->CurrRtsNum);
 
-    UtAssert_True(SC_OperData.HkPacket.LastRtsErrCmd ==
-                      SC_OperData.RtsInfoTblAddr[0].NextCommandPtr +
-                          ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD),
-                  "SC_OperData.HkPacket.LastRtsErrCmd == SC_OperData.RtsInfoTblAddr[0].NextCommandPtr + "
-                  "((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD)");
+    EntryOffsetVal += (SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD;
+    SC_Assert_IDX_VALUE(SC_OperData.HkPacket.Payload.LastRtsErrCmd, EntryOffsetVal);
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_CMD_LNGTH_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_GetNextRtsCommand_Test_ZeroCommandLength(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
     size_t               MsgSize1;
     size_t               MsgSize2;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS %%03d Execution Completed");
+    uint32               EntryOffsetVal;
+    SC_AtsIndex_t        AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(SC_LAST_RTS_WITH_EVENTS - 1);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+    SC_AtsInfoTable_t   *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+    RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[SC_LAST_RTS_WITH_EVENTS - 1] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = SC_LAST_RTS_WITH_EVENTS;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[SC_LAST_RTS_WITH_EVENTS - 1][0];
-
-    /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
-    CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), SC_LAST_RTS_WITH_EVENTS - 1);
-    MsgSize1 = SC_PACKET_MIN_SIZE - 1;
-    MsgSize2 = SC_PACKET_MIN_SIZE - 1;
-
-    UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize1, sizeof(MsgSize1), false);
-    UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize2, sizeof(MsgSize2), false);
-
-    /* Set so checksum will pass in SC_ProcessRtpCommand */
-    UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
-
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    SC_OperData.RtsInfoTblAddr[0].NextCommandPtr = (SC_RTS_BUFF_SIZE - (SC_RTS_HDR_WORDS)) -
-                                                   ((SC_PACKET_MAX_SIZE + SC_RTS_HEADER_SIZE + 1) / SC_BYTES_IN_WORD) -
-                                                   1;
-
-    /* Execute the function being tested */
-    SC_GetNextRtsCommand();
-
-    /* Verify results */
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_COMPL_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts(void)
-{
-    SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    size_t               MsgSize1;
-    size_t               MsgSize2;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS %%03d Execution Completed");
-
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[SC_LAST_RTS_WITH_EVENTS] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = SC_LAST_RTS_WITH_EVENTS + 1;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[SC_LAST_RTS_WITH_EVENTS][0];
+    Entry = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    EntryOffsetVal =
+        SC_RTS_BUFF_SIZE32 - SC_RTS_HDR_WORDS - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD) - 1;
 
     /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
     CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), SC_PACKET_MIN_SIZE - 1);
@@ -786,54 +401,86 @@ void SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts(void)
     /* Set so checksum will pass in SC_ProcessRtpCommand */
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    SC_OperData.RtsInfoTblAddr[0].NextCommandPtr = (SC_RTS_BUFF_SIZE - (SC_RTS_HDR_WORDS)) -
-                                                   ((SC_PACKET_MAX_SIZE + SC_RTS_HEADER_SIZE + 1) / SC_BYTES_IN_WORD) -
-                                                   1;
+    AtsInfoPtr->NumberOfCommands = 1;
+    RtsInfoPtr->NextCommandPtr   = SC_ENTRY_OFFSET_C(EntryOffsetVal);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
+    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_COMPL_INF_EID);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
+}
 
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+void SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts(void)
+{
+    SC_RtsEntryHeader_t *Entry;
+    size_t               MsgSize1;
+    size_t               MsgSize2;
+    uint32               EntryOffsetVal;
+    SC_AtsIndex_t        AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(SC_LAST_RTS_WITH_EVENTS);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+    SC_AtsInfoTable_t   *AtsInfoPtr;
+
+    /* This test intended to test the first event suppressed RTS, skip if none are suppressed */
+    if (SC_LAST_RTS_WITH_EVENTS != SC_NUMBER_OF_RTS)
+    {
+        AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+        RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
+
+        SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+        SC_AppData.CurrentTime                  = 1;
+        SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+        RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
+
+        Entry          = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+        EntryOffsetVal = SC_RTS_BUFF_SIZE32 - SC_RTS_HDR_WORDS
+                         - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD) - 1;
+
+        /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
+        CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), SC_PACKET_MIN_SIZE - 1);
+        MsgSize1 = SC_PACKET_MIN_SIZE - 1;
+        MsgSize2 = SC_PACKET_MIN_SIZE - 1;
+
+        UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize1, sizeof(MsgSize1), false);
+        UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize2, sizeof(MsgSize2), false);
+
+        /* Set so checksum will pass in SC_ProcessRtpCommand */
+        UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
+
+        AtsInfoPtr->NumberOfCommands = 1;
+        RtsInfoPtr->NextCommandPtr   = SC_ENTRY_OFFSET_C(EntryOffsetVal);
+
+        /* Execute the function being tested */
+        UtAssert_VOIDCALL(SC_GetNextRtsCommand());
+
+        /* Verify results */
+        UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
+    }
 }
 
 void SC_GetNextRtsCommand_Test_EndOfBuffer(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
     size_t               MsgSize;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS %%03d Execution Completed");
+    uint32               EntryOffsetVal;
+    SC_AtsIndex_t        AtsIndex = SC_ATS_IDX_C(1);
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+    SC_AtsInfoTable_t   *AtsInfoPtr;
 
-    SC_InitTables();
+    AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+    SC_AppData.CurrentTime                  = 1;
+    SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+    RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.RtsTblAddr[0] = &RtsTable[0];
-
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = 1;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
-
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[0][0];
+    Entry = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    EntryOffsetVal =
+        SC_RTS_BUFF_SIZE32 - SC_RTS_HDR_WORDS - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD) - 1;
 
     /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
     CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), 2 * SC_RTS_BUFF_SIZE);
@@ -844,373 +491,265 @@ void SC_GetNextRtsCommand_Test_EndOfBuffer(void)
     /* Set so checksum will pass in SC_ProcessRtpCommand */
     UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    SC_OperData.RtsInfoTblAddr[0].NextCommandPtr = (SC_RTS_BUFF_SIZE - (SC_RTS_HDR_WORDS)) -
-                                                   ((SC_PACKET_MAX_SIZE + SC_RTS_HEADER_SIZE + 1) / SC_BYTES_IN_WORD) -
-                                                   1;
+    AtsInfoPtr->NumberOfCommands = 1;
+    RtsInfoPtr->NextCommandPtr   = SC_ENTRY_OFFSET_C(EntryOffsetVal);
 
     /* Execute the function being tested */
-    SC_GetNextRtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_COMPL_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_GetNextRtsCommand_Test_EndOfBufferLastRts(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
     size_t               MsgSize;
+    SC_AtsIndex_t        AtsIndex = SC_ATS_IDX_C(1);
+    uint32               EntryOffsetVal;
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(SC_LAST_RTS_WITH_EVENTS);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+    SC_AtsInfoTable_t   *AtsInfoPtr;
 
-    SC_InitTables();
+    /* This test intended to test the first event suppressed RTS, skip if none are suppressed */
+    if (SC_LAST_RTS_WITH_EVENTS != SC_NUMBER_OF_RTS)
+    {
+        AtsInfoPtr = SC_GetAtsInfoObject(AtsIndex);
+        RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+        SC_AppData.NextCmdTime[SC_Process_RTP]  = 0;
+        SC_AppData.CurrentTime                  = 1;
+        SC_OperData.RtsCtrlBlckAddr->CurrRtsNum = SC_RtsIndexToNum(RtsIndex);
+        RtsInfoPtr->RtsStatus                   = SC_Status_EXECUTING;
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
+        Entry          = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+        EntryOffsetVal = SC_RTS_BUFF_SIZE32 - SC_RTS_HDR_WORDS
+                         - ((SC_PACKET_MIN_SIZE + SC_RTS_HEADER_SIZE + 3) / SC_BYTES_IN_WORD) - 1;
 
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
+        /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
+        CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), 2 * SC_RTS_BUFF_SIZE);
+        MsgSize = 2 * SC_RTS_BUFF_SIZE;
 
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
+        UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize, sizeof(MsgSize), false);
 
-    SC_OperData.RtsTblAddr[SC_LAST_RTS_WITH_EVENTS] = &RtsTable[0];
+        /* Set so checksum will pass in SC_ProcessRtpCommand */
+        UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
 
-    SC_AppData.NextCmdTime[SC_RTP]                                                   = 0;
-    SC_AppData.CurrentTime                                                           = 1;
-    SC_AppData.NextProcNumber                                                        = SC_RTP;
-    SC_OperData.RtsCtrlBlckAddr->RtsNumber                                           = SC_LAST_RTS_WITH_EVENTS + 1;
-    SC_OperData.RtsInfoTblAddr[SC_OperData.RtsCtrlBlckAddr->RtsNumber - 1].RtsStatus = SC_EXECUTING;
+        AtsInfoPtr->NumberOfCommands = 1;
+        RtsInfoPtr->NextCommandPtr   = SC_ENTRY_OFFSET_C(EntryOffsetVal);
 
-    Entry = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[SC_LAST_RTS_WITH_EVENTS][0];
+        /* Execute the function being tested */
+        UtAssert_VOIDCALL(SC_GetNextRtsCommand());
 
-    /* Set to generate error message SC_RTS_LNGTH_ERR_EID */
-    CFE_MSG_Init((CFE_MSG_Message_t *)Entry, CFE_SB_ValueToMsgId(SC_CMD_MID), 2 * SC_RTS_BUFF_SIZE);
-    MsgSize = 2 * SC_RTS_BUFF_SIZE;
-
-    UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize, sizeof(MsgSize), false);
-
-    /* Set so checksum will pass in SC_ProcessRtpCommand */
-    UT_SetDeferredRetcode(UT_KEY(CFE_MSG_ValidateChecksum), 1, true);
-
-    SC_OperData.AtsInfoTblAddr[1].NumberOfCommands = 1;
-
-    SC_OperData.RtsInfoTblAddr[0].NextCommandPtr = (SC_RTS_BUFF_SIZE - (SC_RTS_HDR_WORDS)) -
-                                                   ((SC_PACKET_MAX_SIZE + SC_RTS_HEADER_SIZE + 1) / SC_BYTES_IN_WORD) -
-                                                   1;
-
-    /* Execute the function being tested */
-    SC_GetNextRtsCommand();
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+        /* Verify results */
+        UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
+    }
 }
 
 void SC_GetNextAtsCommand_Test_Starting(void)
 {
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_STARTING;
+    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_Status_STARTING;
 
     /* Execute the function being tested */
     /* NOTE: Calling SC_ProcessRtpCommand instead of SC_GetNextRtsCommand - SC_ProcessRtpCommand calls
      * SC_GetNextRtsCommand, and it's much easier to test this way. */
-    SC_GetNextAtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextAtsCommand());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.AtsCtrlBlckAddr->AtpState == SC_EXECUTING,
-                  "SC_OperData.AtsCtrlBlckAddr -> AtpState == SC_EXECUTING");
+    UtAssert_True(SC_OperData.AtsCtrlBlckAddr->AtpState == SC_Status_EXECUTING,
+                  "SC_OperData.AtsCtrlBlckAddr -> AtpState == SC_Status_EXECUTING");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextAtsCommand_Test_Idle(void)
 {
-    SC_InitTables();
-
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
-
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_IDLE;
+    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_Status_IDLE;
 
     /* Execute the function being tested */
     /* NOTE: Calling SC_ProcessRtpCommand instead of SC_GetNextRtsCommand - SC_ProcessRtpCommand calls
      * SC_GetNextRtsCommand, and it's much easier to test this way. */
-    SC_GetNextAtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextAtsCommand());
 
     /* Verify results */
-    UtAssert_True(SC_OperData.AtsCtrlBlckAddr->AtpState == SC_IDLE,
-                  "SC_OperData.AtsCtrlBlckAddr -> AtpState == SC_IDLE");
+    UtAssert_True(SC_OperData.AtsCtrlBlckAddr->AtpState == SC_Status_IDLE,
+                  "SC_OperData.AtsCtrlBlckAddr -> AtpState == SC_Status_IDLE");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextAtsCommand_Test_GetNextCommand(void)
 {
-    SC_AtsEntryHeader_t *Entry;
-    uint32               AtsTable[SC_ATS_BUFF_SIZE32];
+    SC_AtsEntryHeader_t          *Entry;
+    SC_AtsIndex_t                 AtsIndex = SC_ATS_IDX_C(0);
+    SC_AtsInfoTable_t            *AtsInfoPtr;
+    SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
+    SC_AtsCmdEntryOffsetRecord_t *CmdOffsetRec;
 
-    SC_InitTables();
+    CmdOffsetRec   = SC_GetAtsEntryOffsetForCmd(AtsIndex, SC_COMMAND_IDX_C(0));
+    AtsInfoPtr     = SC_GetAtsInfoObject(AtsIndex);
+    StatusEntryPtr = SC_GetAtsStatusEntryForCommand(AtsIndex, SC_COMMAND_IDX_C(0));
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    Entry            = (SC_AtsEntryHeader_t *)SC_GetAtsEntryAtOffset(AtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->CmdNumber = SC_COMMAND_NUM_C(1);
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_ATP]                           = 0;
+    SC_AppData.CurrentTime                                           = 1;
+    SC_OperData.AtsCtrlBlckAddr->AtpState                            = SC_Status_EXECUTING;
+    SC_OperData.AtsCtrlBlckAddr->CurrAtsNum                          = SC_AtsIndexToNum(AtsIndex);
+    SC_GetAtsCommandNumAtSeq(AtsIndex, SC_SEQUENCE_IDX_C(0))->CmdNum = SC_COMMAND_NUM_C(1);
+    SC_GetAtsCommandNumAtSeq(AtsIndex, SC_SEQUENCE_IDX_C(1))->CmdNum = SC_COMMAND_NUM_C(2);
 
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
+    StatusEntryPtr->Status = SC_Status_LOADED;
+    CmdOffsetRec->Offset   = SC_ENTRY_OFFSET_FIRST;
 
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCmdStatusTblAddr[0] = &SC_ATSRQ_TEST_GlobalAtsCmdStatus[0];
-    SC_OperData.AtsCmdStatusTblAddr[1] = &SC_ATSRQ_TEST_GlobalAtsCmdStatus[1];
-
-    SC_OperData.AtsTblAddr[0] = &AtsTable[0];
-
-    Entry            = (SC_AtsEntryHeader_t *)&SC_OperData.AtsTblAddr[0][0];
-    Entry->CmdNumber = 1;
-
-    SC_AppData.NextCmdTime[SC_ATP]        = 0;
-    SC_AppData.CurrentTime                = 1;
-    SC_AppData.NextProcNumber             = SC_ATP;
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_EXECUTING;
-
-    SC_OperData.AtsCtrlBlckAddr->AtsNumber = 1;
-    SC_AppData.AtsTimeIndexBuffer[0][0]    = 1;
-    SC_AppData.AtsTimeIndexBuffer[0][1]    = 2;
-
-    SC_OperData.AtsCmdStatusTblAddr[0][0] = SC_LOADED;
-    SC_AppData.AtsCmdIndexBuffer[0][0]    = 0;
-
-    SC_OperData.AtsInfoTblAddr[SC_ATP].NumberOfCommands = 100;
+    AtsInfoPtr->NumberOfCommands = 100;
 
     /* Execute the function being tested */
-    SC_GetNextAtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextAtsCommand());
 
     /* Verify results */
-    UtAssert_INT32_EQ(SC_OperData.AtsCtrlBlckAddr->TimeIndexPtr, 1);
-    UtAssert_INT32_EQ(SC_OperData.AtsCtrlBlckAddr->CmdNumber, SC_AppData.AtsTimeIndexBuffer[0][1]);
-    UtAssert_INT32_EQ(SC_AppData.NextCmdTime[SC_ATP], 0);
+    SC_Assert_IDX_VALUE(SC_OperData.AtsCtrlBlckAddr->TimeIndexPtr, 1);
+    SC_Assert_ID_EQ(SC_OperData.AtsCtrlBlckAddr->CmdNumber,
+                    SC_GetAtsCommandNumAtSeq(AtsIndex, SC_SEQUENCE_IDX_C(1))->CmdNum);
+    UtAssert_INT32_EQ(SC_AppData.NextCmdTime[SC_Process_ATP], 0);
 
     UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_GetNextAtsCommand_Test_ExecutionACompleted(void)
 {
-    SC_AtsEntryHeader_t *Entry;
-    uint32               AtsTable[SC_ATS_BUFF_SIZE32];
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "ATS %%c Execution Completed");
+    SC_AtsEntryHeader_t          *Entry;
+    SC_AtsIndex_t                 AtsIndex = SC_ATS_IDX_C(0);
+    SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
+    SC_AtsCmdEntryOffsetRecord_t *CmdOffsetRec;
 
-    SC_InitTables();
+    CmdOffsetRec   = SC_GetAtsEntryOffsetForCmd(AtsIndex, SC_COMMAND_IDX_C(0));
+    StatusEntryPtr = SC_GetAtsStatusEntryForCommand(AtsIndex, SC_COMMAND_IDX_C(0));
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    Entry            = (SC_AtsEntryHeader_t *)SC_GetAtsEntryAtOffset(AtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->CmdNumber = SC_COMMAND_NUM_C(1);
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_ATP] = 0;
+    SC_AppData.CurrentTime                 = 1;
+    SC_OperData.AtsCtrlBlckAddr->AtpState  = SC_Status_EXECUTING;
 
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
+    SC_OperData.AtsCtrlBlckAddr->CurrAtsNum = SC_ATS_NUM_C(2);
+    SC_OperData.AtsCtrlBlckAddr->CmdNumber  = SC_COMMAND_NUM_C(0);
 
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCmdStatusTblAddr[0] = &SC_ATSRQ_TEST_GlobalAtsCmdStatus[0];
-    SC_OperData.AtsCmdStatusTblAddr[1] = &SC_ATSRQ_TEST_GlobalAtsCmdStatus[1];
-
-    SC_OperData.AtsTblAddr[0] = &AtsTable[0];
-
-    Entry            = (SC_AtsEntryHeader_t *)&SC_OperData.AtsTblAddr[0][0];
-    Entry->CmdNumber = 1;
-
-    SC_AppData.NextCmdTime[SC_ATP]        = 0;
-    SC_AppData.CurrentTime                = 1;
-    SC_AppData.NextProcNumber             = SC_ATP;
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_EXECUTING;
-
-    SC_OperData.AtsCtrlBlckAddr->AtsNumber = 2;
-    SC_OperData.AtsCtrlBlckAddr->CmdNumber = 0;
-
-    SC_OperData.AtsCmdStatusTblAddr[0][0] = SC_LOADED;
-    SC_AppData.AtsCmdIndexBuffer[0][0]    = 0;
-
-    SC_OperData.AtsInfoTblAddr[SC_ATP].NumberOfCommands = 0;
+    StatusEntryPtr->Status = SC_Status_LOADED;
+    CmdOffsetRec->Offset   = SC_ENTRY_OFFSET_FIRST;
 
     /* Execute the function being tested */
-    SC_GetNextAtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextAtsCommand());
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ATS_COMPL_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_GetNextAtsCommand_Test_ExecutionBCompleted(void)
 {
-    SC_AtsEntryHeader_t *Entry;
-    uint32               AtsTable[SC_ATS_BUFF_SIZE32];
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "ATS %%c Execution Completed");
+    SC_AtsEntryHeader_t          *Entry;
+    SC_AtsIndex_t                 AtsIndex = SC_ATS_IDX_C(1);
+    SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
+    SC_AtsCmdEntryOffsetRecord_t *CmdOffsetRec;
 
-    SC_InitTables();
+    CmdOffsetRec   = SC_GetAtsEntryOffsetForCmd(AtsIndex, SC_COMMAND_IDX_C(0));
+    StatusEntryPtr = SC_GetAtsStatusEntryForCommand(AtsIndex, SC_COMMAND_IDX_C(0));
 
-    memset(&SC_ATSRQ_TEST_GlobalAtsInfoTable, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
-    memset(&SC_ATSRQ_TEST_GlobalAtsCtrlBlck, 0, sizeof(SC_ATSRQ_TEST_GlobalAtsCtrlBlck));
+    Entry            = (SC_AtsEntryHeader_t *)SC_GetAtsEntryAtOffset(AtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->CmdNumber = SC_COMMAND_NUM_C(1);
 
-    memset(&SC_STATE_TEST_GlobalRtsInfoTbl, 0, sizeof(SC_STATE_TEST_GlobalRtsInfoTbl));
-    memset(&SC_STATE_TEST_GlobalRtsCtrlBlck, 0, sizeof(SC_STATE_TEST_GlobalRtsCtrlBlck));
+    SC_AppData.NextCmdTime[SC_Process_ATP] = 0;
+    SC_AppData.CurrentTime                 = 1;
+    SC_OperData.AtsCtrlBlckAddr->AtpState  = SC_Status_EXECUTING;
 
-    SC_OperData.AtsInfoTblAddr  = &SC_ATSRQ_TEST_GlobalAtsInfoTable[0];
-    SC_OperData.AtsCtrlBlckAddr = &SC_ATSRQ_TEST_GlobalAtsCtrlBlck;
+    SC_OperData.AtsCtrlBlckAddr->CurrAtsNum = SC_ATS_NUM_C(1);
+    SC_OperData.AtsCtrlBlckAddr->CmdNumber  = SC_COMMAND_NUM_C(0);
 
-    SC_OperData.RtsInfoTblAddr  = &SC_STATE_TEST_GlobalRtsInfoTbl[0];
-    SC_OperData.RtsCtrlBlckAddr = &SC_STATE_TEST_GlobalRtsCtrlBlck;
-
-    SC_OperData.AtsCmdStatusTblAddr[0] = &SC_ATSRQ_TEST_GlobalAtsCmdStatus[0];
-    SC_OperData.AtsCmdStatusTblAddr[1] = &SC_ATSRQ_TEST_GlobalAtsCmdStatus[1];
-
-    SC_OperData.AtsTblAddr[0] = &AtsTable[0];
-
-    Entry            = (SC_AtsEntryHeader_t *)&SC_OperData.AtsTblAddr[0][0];
-    Entry->CmdNumber = 1;
-
-    SC_AppData.NextCmdTime[SC_ATP]        = 0;
-    SC_AppData.CurrentTime                = 1;
-    SC_AppData.NextProcNumber             = SC_ATP;
-    SC_OperData.AtsCtrlBlckAddr->AtpState = SC_EXECUTING;
-
-    SC_OperData.AtsCtrlBlckAddr->AtsNumber = 1;
-    SC_OperData.AtsCtrlBlckAddr->CmdNumber = 0;
-
-    SC_OperData.AtsCmdStatusTblAddr[1][0] = SC_LOADED;
-    SC_AppData.AtsCmdIndexBuffer[1][0]    = 0;
-
-    SC_OperData.AtsInfoTblAddr[SC_ATP].NumberOfCommands = 0;
+    StatusEntryPtr->Status = SC_Status_LOADED;
+    CmdOffsetRec->Offset   = SC_ENTRY_OFFSET_FIRST;
 
     /* Execute the function being tested */
-    SC_GetNextAtsCommand();
+    UtAssert_VOIDCALL(SC_GetNextAtsCommand());
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ATS_COMPL_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
-
-/* Unreachable branch in sc_state.c SC_UpdateNextTime:140.
-   RtsNumber can never be assigned a value > SC_NUMBER_RTS
-   due to processing logic in SC_GetNextRtsTime. */
 
 void UtTest_Setup(void)
 {
     UtTest_Add(SC_GetNextRtsTime_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_GetNextRtsTime_Test_Nominal");
-    UtTest_Add(SC_GetNextRtsTime_Test_InvalidRtsNumber, SC_Test_Setup, SC_Test_TearDown,
-               "SC_GetNextRtsTime_Test_InvalidRtsNumber");
-    UtTest_Add(SC_GetNextRtsTime_Test_RtsPriority, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsTime_Test_InvalidRtsNum,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_GetNextRtsTime_Test_InvalidRtsNum");
+    UtTest_Add(SC_GetNextRtsTime_Test_RtsPriority,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsTime_Test_RtsPriority");
-    UtTest_Add(SC_UpdateNextTime_Test_Atp, SC_Test_Setup, SC_Test_TearDown, "SC_UpdateNextTime_Test_Atp");
-    UtTest_Add(SC_UpdateNextTime_Test_Atp2, SC_Test_Setup, SC_Test_TearDown, "SC_UpdateNextTime_Test_Atp2");
-    UtTest_Add(SC_UpdateNextTime_Test_Rtp, SC_Test_Setup, SC_Test_TearDown, "SC_UpdateNextTime_Test_Rtp");
-    UtTest_Add(SC_UpdateNextTime_Test_RtpAtpPriority, SC_Test_Setup, SC_Test_TearDown,
-               "SC_UpdateNextTime_Test_RtpAtpPriority");
-    UtTest_Add(SC_GetNextRtsCommand_Test_GetNextCommand, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsCommand_Test_GetNextCommand,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsCommand_Test_GetNextCommand");
-    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNumberZero, SC_Test_Setup, SC_Test_TearDown,
-               "SC_GetNextRtsCommand_Test_RtsNumberZero");
-    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNumberMax, SC_Test_Setup, SC_Test_TearDown,
-               "SC_GetNextRtsCommand_Test_RtsNumberMax");
-    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNumberOverMax, SC_Test_Setup, SC_Test_TearDown,
-               "SC_GetNextRtsCommand_Test_RtsNumberOverMax");
-    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNotExecuting, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNumZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_GetNextRtsCommand_Test_RtsNumZero");
+    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNumMax,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_GetNextRtsCommand_Test_RtsNumMax");
+    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNumOverMax,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_GetNextRtsCommand_Test_RtsNumOverMax");
+    UtTest_Add(SC_GetNextRtsCommand_Test_RtsNotExecuting,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsCommand_Test_RtsNotExecuting");
-    UtTest_Add(SC_GetNextRtsCommand_Test_RtsLengthError, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsCommand_Test_RtsLengthError,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsCommand_Test_RtsLengthError");
-    UtTest_Add(SC_GetNextRtsCommand_Test_CommandLengthError, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsCommand_Test_CommandLengthError,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsCommand_Test_CommandLengthError");
-    UtTest_Add(SC_GetNextRtsCommand_Test_ZeroCommandLength, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsCommand_Test_ZeroCommandLength,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsCommand_Test_ZeroCommandLength");
-
-    /* Only run if SC_LAST_RTS_WITH_EVENTS < SC_NUMBER_OF_RTS */
-    if (SC_LAST_RTS_WITH_EVENTS < SC_NUMBER_OF_RTS)
-    {
-        UtTest_Add(SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts, SC_Test_Setup, SC_Test_TearDown,
-                   "SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts");
-        UtTest_Add(SC_GetNextRtsCommand_Test_EndOfBufferLastRts, SC_Test_Setup, SC_Test_TearDown,
-                   "SC_GetNextRtsCommand_Test_EndOfBufferLastRts");
-    }
-
-    UtTest_Add(SC_GetNextRtsCommand_Test_EndOfBuffer, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_GetNextRtsCommand_Test_ZeroCommandLengthLastRts");
+    UtTest_Add(SC_GetNextRtsCommand_Test_EndOfBufferLastRts,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_GetNextRtsCommand_Test_EndOfBufferLastRts");
+    UtTest_Add(SC_GetNextRtsCommand_Test_EndOfBuffer,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextRtsCommand_Test_EndOfBuffer");
-    UtTest_Add(SC_GetNextAtsCommand_Test_Starting, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextAtsCommand_Test_Starting,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextAtsCommand_Test_Starting");
     UtTest_Add(SC_GetNextAtsCommand_Test_Idle, SC_Test_Setup, SC_Test_TearDown, "SC_GetNextAtsCommand_Test_Idle");
-    UtTest_Add(SC_GetNextAtsCommand_Test_GetNextCommand, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextAtsCommand_Test_GetNextCommand,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextAtsCommand_Test_GetNextCommand");
-    UtTest_Add(SC_GetNextAtsCommand_Test_ExecutionACompleted, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextAtsCommand_Test_ExecutionACompleted,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextAtsCommand_Test_ExecutionACompleted");
-    UtTest_Add(SC_GetNextAtsCommand_Test_ExecutionBCompleted, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_GetNextAtsCommand_Test_ExecutionBCompleted,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_GetNextAtsCommand_Test_ExecutionBCompleted");
 }

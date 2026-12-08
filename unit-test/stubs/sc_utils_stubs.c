@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,49 +16,116 @@
  * limitations under the License.
  ************************************************************************/
 
-/*
- * Includes
+/**
+ * @file
+ *
+ * Auto-Generated stub implementations for functions defined in sc_utils header
  */
 
 #include "sc_utils.h"
+#include "utgenstub.h"
 
-/* UT includes */
-#include "uttest.h"
-#include "utassert.h"
-#include "utstubs.h"
-
-void SC_GetCurrentTime(void)
-{
-    UT_DEFAULT_IMPL(SC_GetCurrentTime);
-}
-
-SC_AbsTimeTag_t SC_GetAtsEntryTime(SC_AtsEntryHeader_t *Entry)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_GetAtsEntryTime), Entry);
-    return UT_DEFAULT_IMPL(SC_GetAtsEntryTime);
-}
-
-SC_AbsTimeTag_t SC_ComputeAbsTime(SC_RelTimeTag_t RelTime)
-{
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_ComputeAbsTime), RelTime);
-    return UT_DEFAULT_IMPL(SC_ComputeAbsTime);
-}
-
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_CompareAbsTime()
+ * ----------------------------------------------------
+ */
 bool SC_CompareAbsTime(SC_AbsTimeTag_t AbsTime1, SC_AbsTimeTag_t AbsTime2)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_CompareAbsTime), AbsTime1);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_CompareAbsTime), AbsTime2);
-    return UT_DEFAULT_IMPL(SC_CompareAbsTime);
+    UT_GenStub_SetupReturnBuffer(SC_CompareAbsTime, bool);
+
+    UT_GenStub_AddParam(SC_CompareAbsTime, SC_AbsTimeTag_t, AbsTime1);
+    UT_GenStub_AddParam(SC_CompareAbsTime, SC_AbsTimeTag_t, AbsTime2);
+
+    UT_GenStub_Execute(SC_CompareAbsTime, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_CompareAbsTime, bool);
 }
 
-bool SC_VerifyCmdLength(const CFE_MSG_Message_t *Msg, size_t ExpectedLength)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ComputeAbsTime()
+ * ----------------------------------------------------
+ */
+SC_AbsTimeTag_t SC_ComputeAbsTime(uint32 RelTime)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_VerifyCmdLength), Msg);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_VerifyCmdLength), ExpectedLength);
-    return UT_DEFAULT_IMPL(SC_VerifyCmdLength);
+    UT_GenStub_SetupReturnBuffer(SC_ComputeAbsTime, SC_AbsTimeTag_t);
+
+    UT_GenStub_AddParam(SC_ComputeAbsTime, uint32, RelTime);
+
+    UT_GenStub_Execute(SC_ComputeAbsTime, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ComputeAbsTime, SC_AbsTimeTag_t);
 }
 
-uint16 SC_ToggleAtsIndex(void)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ComputeAbsWakeup()
+ * ----------------------------------------------------
+ */
+uint32 SC_ComputeAbsWakeup(uint32 RelWakeup)
 {
-    return UT_DEFAULT_IMPL(SC_ToggleAtsIndex);
+    UT_GenStub_SetupReturnBuffer(SC_ComputeAbsWakeup, uint32);
+
+    UT_GenStub_AddParam(SC_ComputeAbsWakeup, uint32, RelWakeup);
+
+    UT_GenStub_Execute(SC_ComputeAbsWakeup, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ComputeAbsWakeup, uint32);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_GetAtsEntryTime()
+ * ----------------------------------------------------
+ */
+SC_AbsTimeTag_t SC_GetAtsEntryTime(SC_AtsEntryHeader_t *Entry)
+{
+    UT_GenStub_SetupReturnBuffer(SC_GetAtsEntryTime, SC_AbsTimeTag_t);
+
+    UT_GenStub_AddParam(SC_GetAtsEntryTime, SC_AtsEntryHeader_t *, Entry);
+
+    UT_GenStub_Execute(SC_GetAtsEntryTime, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_GetAtsEntryTime, SC_AbsTimeTag_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_GetCurrentTime()
+ * ----------------------------------------------------
+ */
+void SC_GetCurrentTime(void)
+{
+    UT_GenStub_Execute(SC_GetCurrentTime, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_LookupTimeAccessor()
+ * ----------------------------------------------------
+ */
+SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef)
+{
+    UT_GenStub_SetupReturnBuffer(SC_LookupTimeAccessor, SC_TimeAccessor_t);
+
+    UT_GenStub_AddParam(SC_LookupTimeAccessor, SC_TimeRef_Enum_t, TimeRef);
+
+    UT_GenStub_Execute(SC_LookupTimeAccessor, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_LookupTimeAccessor, SC_TimeAccessor_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ToggleAtsIndex()
+ * ----------------------------------------------------
+ */
+SC_AtsIndex_t SC_ToggleAtsIndex(void)
+{
+    UT_GenStub_SetupReturnBuffer(SC_ToggleAtsIndex, SC_AtsIndex_t);
+
+    UT_GenStub_Execute(SC_ToggleAtsIndex, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ToggleAtsIndex, SC_AtsIndex_t);
 }

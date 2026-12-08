@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,21 +16,12 @@
  * limitations under the License.
  ************************************************************************/
 
-/**
- * @file
- *   This file contains autostart RTS IDs
- */
-#ifndef SC_RTS_H
-#define SC_RTS_H
+#include "sc_app.h"
 
-/**
- * \ingroup cfsscplatformcfg
- * \{
- */
+/* UT includes */
+#include "uttest.h"
+#include "utassert.h"
+#include "utstubs.h"
 
-#define RTS_ID_AUTO_POWER_ON  1 /**< \brief Autostart RTS ID after power on (0 to disable) */
-#define RTS_ID_AUTO_PROCESSOR 2 /**< \brief Autostart RTS ID after processor reset (0 to disable) */
-
-/**\}*/
-
-#endif
+SC_AppData_t  SC_AppData;
+SC_OperData_t SC_OperData;

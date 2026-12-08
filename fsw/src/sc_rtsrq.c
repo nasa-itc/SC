@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -48,526 +47,577 @@
 /* Starts and RTS                                                  */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_StartRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_StartRtsCmd(const SC_StartRtsCmd_t *Cmd)
 {
-    uint16               RtsId;         /* rts ID */
-    uint16               RtsIndex;      /* rts array index */
+    SC_RtsNum_t          RtsNum;        /* rts number */
+    SC_RtsIndex_t        RtsIndex;      /* rts array index */
     SC_RtsEntryHeader_t *RtsEntryPtr;   /* pointer to an rts entry */
-    CFE_MSG_Message_t *  RtsEntryCmd;   /* pointer to an rts command */
+    CFE_MSG_Message_t   *RtsEntryCmd;   /* pointer to an rts command */
     CFE_MSG_Size_t       CmdLength = 0; /* the length of the 1st cmd */
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
+
     /*
-     ** Verify command packet length...
+     ** Check start RTS parameters
      */
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsCmd_t)))
+    RtsNum = Cmd->Payload.RtsNum;
+
+    if (SC_RtsNumIsValid(RtsNum))
     {
-        /*
-         ** Check start RTS parameters
-         */
-        RtsId = ((SC_RtsCmd_t *)CmdPacket)->RtsId;
+        /* convert RTS ID to RTS array index */
+        RtsIndex   = SC_RtsNumToIndex(RtsNum);
+        RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-        if ((RtsId > 0) && (RtsId <= SC_NUMBER_OF_RTS))
+        /* make sure that RTS is not disabled */
+        if (RtsInfoPtr->DisabledFlag == false)
         {
-            /* convert RTS ID to RTS array index */
-            RtsIndex = SC_RTS_ID_TO_INDEX(RtsId);
-
-            /* make sure that RTS is not disabled */
-            if (SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false)
+            /* the requested RTS is not being used and is not empty */
+            if (RtsInfoPtr->RtsStatus == SC_Status_LOADED)
             {
-                /* the requested RTS is not being used and is not empty */
-                if (SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_LOADED)
+                /*
+                 ** Check the command length
+                 */
+                RtsEntryPtr = &SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST)->Header;
+                RtsEntryCmd = (CFE_MSG_Message_t *)((uint8_t *)RtsEntryPtr + SC_RTS_HEADER_SIZE);
+
+                CFE_MSG_GetSize(RtsEntryCmd, &CmdLength);
+
+                /* Make sure the command is big enough, but not too big  */
+                if (CmdLength >= SC_PACKET_MIN_SIZE && CmdLength <= SC_PACKET_MAX_SIZE)
                 {
                     /*
-                     ** Check the command length
+                     **  Initialize the RTS info table entry
                      */
-                    RtsEntryPtr = (SC_RtsEntryHeader_t *)SC_OperData.RtsTblAddr[RtsIndex];
-                    RtsEntryCmd = (CFE_MSG_Message_t *)((uint8_t *)RtsEntryPtr + SC_RTS_HEADER_SIZE);
+                    RtsInfoPtr->RtsStatus      = SC_Status_EXECUTING;
+                    RtsInfoPtr->CmdCtr         = 0;
+                    RtsInfoPtr->CmdErrCtr      = 0;
+                    RtsInfoPtr->NextCommandPtr = SC_ENTRY_OFFSET_FIRST;
+                    RtsInfoPtr->UseCtr++;
 
-                    CFE_MSG_GetSize(RtsEntryCmd, &CmdLength);
+                    /*
+                     ** Get the absolute wakeup count for the RTS's next_command_tgt_wakeup
+                     ** using the current wakeup count and the relative wakeup count.
+                     */
+                    RtsInfoPtr->NextCommandTgtWakeup = SC_ComputeAbsWakeup(RtsEntryPtr->WakeupCount);
 
-                    /* Make sure the command is big enough, but not too big  */
-                    if (CmdLength >= SC_PACKET_MIN_SIZE && CmdLength <= SC_PACKET_MAX_SIZE)
+                    /*
+                     ** Last, Increment some global counters associated with the
+                     ** starting of the RTS
+                     */
+                    SC_OperData.RtsCtrlBlckAddr->NumRtsActive++;
+                    SC_OperData.HkPacket.Payload.RtsActiveCtr++;
+                    SC_OperData.HkPacket.Payload.CmdCtr++;
+
+                    if (SC_RtsNumHasEvent(Cmd->Payload.RtsNum))
                     {
-                        /*
-                         **  Initialize the RTS info table entry
-                         */
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus      = SC_EXECUTING;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr         = 0;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr      = 0;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr = 0;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr++;
-
-                        /*
-                         ** Get the absolute time for the RTSs next_cmd_time
-                         ** using the current time and the relative time tag.
-                         */
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime =
-                            SC_ComputeAbsTime(((SC_RtsEntryHeader_t *)SC_OperData.RtsTblAddr[RtsIndex])->TimeTag);
-
-                        /*
-                         ** Last, Increment some global counters associated with the
-                         ** starting of the RTS
-                         */
-                        SC_OperData.RtsCtrlBlckAddr->NumRtsActive++;
-                        SC_OperData.HkPacket.RtsActiveCtr++;
-                        SC_OperData.HkPacket.CmdCtr++;
-
-                        if (((SC_RtsCmd_t *)CmdPacket)->RtsId <= SC_LAST_RTS_WITH_EVENTS)
-                        {
-                            CFE_EVS_SendEvent(SC_RTS_START_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                              "RTS Number %03d Started", RtsId);
-                        }
-                        else
-                        {
-                            CFE_EVS_SendEvent(SC_STARTRTS_CMD_DBG_EID, CFE_EVS_EventType_DEBUG, "Start RTS #%d command",
-                                              RtsId);
-                        }
+                        CFE_EVS_SendEvent(SC_RTS_START_INF_EID,
+                                          CFE_EVS_EventType_INFORMATION,
+                                          "RTS Number %03u Started",
+                                          SC_IDNUM_AS_UINT(RtsNum));
                     }
                     else
-                    { /* the length field of the 1st cmd was bad */
-                        CFE_EVS_SendEvent(
-                            SC_STARTRTS_CMD_INVLD_LEN_ERR_EID, CFE_EVS_EventType_ERROR,
-                            "Start RTS %03d Rejected: Invld Len Field for 1st Cmd in Sequence. Invld Cmd Length = %d",
-                            RtsId, (int)CmdLength);
-
-                        SC_OperData.HkPacket.CmdErrCtr++;
-                        SC_OperData.HkPacket.RtsActiveErrCtr++;
-
-                    } /* end if - check command number */
+                    {
+                        CFE_EVS_SendEvent(SC_STARTRTS_CMD_DBG_EID,
+                                          CFE_EVS_EventType_DEBUG,
+                                          "Start RTS #%u command",
+                                          SC_IDNUM_AS_UINT(RtsNum));
+                    }
                 }
                 else
-                { /* Cannot use the RTS now */
+                { /* the length field of the 1st cmd was bad */
+                    CFE_EVS_SendEvent(
+                        SC_STARTRTS_CMD_INVLD_LEN_ERR_EID,
+                        CFE_EVS_EventType_ERROR,
+                        "Start RTS %03u Rejected: Invld Len Field for 1st Cmd in Sequence. Invld Cmd Length = %lu",
+                        SC_IDNUM_AS_UINT(RtsNum),
+                        (unsigned long)CmdLength);
 
-                    CFE_EVS_SendEvent(SC_STARTRTS_CMD_NOT_LDED_ERR_EID, CFE_EVS_EventType_ERROR,
-                                      "Start RTS %03d Rejected: RTS Not Loaded or In Use, Status: %d",
-                                      ((SC_RtsCmd_t *)CmdPacket)->RtsId,
-                                      SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus);
+                    SC_OperData.HkPacket.Payload.CmdErrCtr++;
+                    SC_OperData.HkPacket.Payload.RtsActiveErrCtr++;
 
-                    SC_OperData.HkPacket.CmdErrCtr++;
-                    SC_OperData.HkPacket.RtsActiveErrCtr++;
-
-                } /* end if */
+                } /* end if - check command number */
             }
             else
-            { /* the RTS is disabled */
-                CFE_EVS_SendEvent(SC_STARTRTS_CMD_DISABLED_ERR_EID, CFE_EVS_EventType_ERROR,
-                                  "Start RTS %03d Rejected: RTS Disabled", RtsId);
+            { /* Cannot use the RTS now */
 
-                SC_OperData.HkPacket.CmdErrCtr++;
-                SC_OperData.HkPacket.RtsActiveErrCtr++;
+                CFE_EVS_SendEvent(SC_STARTRTS_CMD_NOT_LDED_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
+                                  "Start RTS %03u Rejected: RTS Not Loaded or In Use, Status: %lu",
+                                  SC_IDNUM_AS_UINT(Cmd->Payload.RtsNum),
+                                  (unsigned long)RtsInfoPtr->RtsStatus);
+
+                SC_OperData.HkPacket.Payload.CmdErrCtr++;
+                SC_OperData.HkPacket.Payload.RtsActiveErrCtr++;
 
             } /* end if */
         }
         else
-        { /* the rts id is invalid */
-            CFE_EVS_SendEvent(SC_STARTRTS_CMD_INVALID_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Start RTS %03d Rejected: Invalid RTS ID", RtsId);
+        { /* the RTS is disabled */
+            CFE_EVS_SendEvent(SC_STARTRTS_CMD_DISABLED_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "Start RTS %03u Rejected: RTS Disabled",
+                              SC_IDNUM_AS_UINT(RtsNum));
 
-            SC_OperData.HkPacket.CmdErrCtr++;
-            SC_OperData.HkPacket.RtsActiveErrCtr++;
-        }
+            SC_OperData.HkPacket.Payload.CmdErrCtr++;
+            SC_OperData.HkPacket.Payload.RtsActiveErrCtr++;
+        } /* end if */
     }
     else
-    { /* the command length is invalid */
-        SC_OperData.HkPacket.RtsActiveErrCtr++;
+    { /* the rts id is invalid */
+        CFE_EVS_SendEvent(SC_STARTRTS_CMD_INVALID_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Start RTS %03u Rejected: Invalid RTS ID",
+                          SC_IDNUM_AS_UINT(RtsNum));
+
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+        SC_OperData.HkPacket.Payload.RtsActiveErrCtr++;
     }
+
+    return CFE_SUCCESS;
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == true)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Start a group of RTS                                            */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_StartRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_StartRtsGrpCmd(const SC_StartRtsGrpCmd_t *Cmd)
 {
-    uint16 FirstId;
-    uint16 LastId;
-    uint16 FirstIndex; /* RTS array index */
-    uint16 LastIndex;
-    uint16 RtsIndex;
-    int32  StartCount = 0;
+    SC_RtsNum_t        FirstRtsNum;
+    SC_RtsNum_t        LastRtsNum;
+    SC_RtsIndex_t      FirstIndex; /* RTS array index */
+    SC_RtsIndex_t      LastIndex;
+    SC_RtsIndex_t      RtsIndex;
+    int32              StartCount = 0;
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsGrpCmd_t)))
+    FirstRtsNum = Cmd->Payload.FirstRtsNum;
+    LastRtsNum  = Cmd->Payload.LastRtsNum;
+
+    /* make sure the specified group is valid */
+    if (SC_RtsNumValidateRange(FirstRtsNum, LastRtsNum))
     {
-        FirstId = ((SC_RtsGrpCmd_t *)CmdPacket)->FirstRtsId;
-        LastId  = ((SC_RtsGrpCmd_t *)CmdPacket)->LastRtsId;
+        /* convert RTS ID to RTS array index */
+        FirstIndex = SC_RtsNumToIndex(FirstRtsNum);
+        LastIndex  = SC_RtsNumToIndex(LastRtsNum);
 
-        /* make sure the specified group is valid */
-        if ((FirstId > 0) && (LastId > 0) && (FirstId <= SC_NUMBER_OF_RTS) && (LastId <= SC_NUMBER_OF_RTS) &&
-            (FirstId <= LastId))
+        for (RtsIndex = FirstIndex; SC_IDX_LESS_OR_EQ(RtsIndex, LastIndex); SC_IDX_INCREMENT(RtsIndex))
         {
-            /* convert RTS ID to RTS array index */
-            FirstIndex = SC_RTS_ID_TO_INDEX(FirstId);
-            LastIndex  = SC_RTS_ID_TO_INDEX(LastId);
+            RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-            for (RtsIndex = FirstIndex; RtsIndex <= LastIndex; RtsIndex++)
+            /* make sure that RTS is not disabled, empty or executing */
+            if (RtsInfoPtr->DisabledFlag == false)
             {
-                /* make sure that RTS is not disabled, empty or executing */
-                if (SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false)
+                if (RtsInfoPtr->RtsStatus == SC_Status_LOADED)
                 {
-                    if (SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_LOADED)
-                    {
-                        /* initialize the RTS info table entry */
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus      = SC_EXECUTING;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr         = 0;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr      = 0;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr = 0;
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr++;
+                    /* initialize the RTS info table entry */
+                    RtsInfoPtr->RtsStatus      = SC_Status_EXECUTING;
+                    RtsInfoPtr->CmdCtr         = 0;
+                    RtsInfoPtr->CmdErrCtr      = 0;
+                    RtsInfoPtr->NextCommandPtr = SC_ENTRY_OFFSET_FIRST;
+                    RtsInfoPtr->UseCtr++;
 
-                        /* get absolute time for 1st cmd in the RTS */
-                        SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime =
-                            SC_ComputeAbsTime(((SC_RtsEntryHeader_t *)SC_OperData.RtsTblAddr[RtsIndex])->TimeTag);
+                    /* get absolute wakeup count for 1st cmd in the RTS */
+                    RtsInfoPtr->NextCommandTgtWakeup = SC_ComputeAbsWakeup(
+                        SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST)->Header.WakeupCount);
 
-                        /* maintain counters associated with starting RTS */
-                        SC_OperData.RtsCtrlBlckAddr->NumRtsActive++;
-                        SC_OperData.HkPacket.RtsActiveCtr++;
+                    /* maintain counters associated with starting RTS */
+                    SC_OperData.RtsCtrlBlckAddr->NumRtsActive++;
+                    SC_OperData.HkPacket.Payload.RtsActiveCtr++;
 
-                        /* count the RTS that were actually started */
-                        StartCount++;
-                    }
-                    else
-                    { /* Cannot use the RTS now */
-                        CFE_EVS_SendEvent(
-                            SC_STARTRTSGRP_CMD_NOT_LDED_ERR_EID, CFE_EVS_EventType_ERROR,
-                            "Start RTS group error: rejected RTS ID %03d, RTS Not Loaded or In Use, Status: %d",
-                            SC_RTS_INDEX_TO_ID(RtsIndex), SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus);
-
-                        SC_OperData.HkPacket.RtsActiveErrCtr++;
-
-                    } /* end if */
+                    /* count the RTS that were actually started */
+                    StartCount++;
                 }
                 else
-                { /* the RTS is disabled */
-                    CFE_EVS_SendEvent(SC_STARTRTSGRP_CMD_DISABLED_ERR_EID, CFE_EVS_EventType_ERROR,
-                                      "Start RTS group error: rejected RTS ID %03d, RTS Disabled",
-                                      SC_RTS_INDEX_TO_ID(RtsIndex));
+                { /* Cannot use the RTS now */
+                    CFE_EVS_SendEvent(
+                        SC_STARTRTSGRP_CMD_NOT_LDED_ERR_EID,
+                        CFE_EVS_EventType_ERROR,
+                        "Start RTS group error: rejected RTS ID %03u, RTS Not Loaded or In Use, Status: %lu",
+                        SC_IDNUM_AS_UINT(SC_RtsIndexToNum(RtsIndex)),
+                        (unsigned long)RtsInfoPtr->RtsStatus);
 
-                    SC_OperData.HkPacket.RtsActiveErrCtr++;
+                    SC_OperData.HkPacket.Payload.RtsActiveErrCtr++;
 
                 } /* end if */
             }
+            else
+            { /* the RTS is disabled */
+                CFE_EVS_SendEvent(SC_STARTRTSGRP_CMD_DISABLED_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
+                                  "Start RTS group error: rejected RTS ID %03u, RTS Disabled",
+                                  SC_IDNUM_AS_UINT(SC_RtsIndexToNum(RtsIndex)));
 
-            /* success */
-            CFE_EVS_SendEvent(SC_STARTRTSGRP_CMD_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "Start RTS group: FirstID=%d, LastID=%d, Modified=%d", FirstId, LastId, (int)StartCount);
-            SC_OperData.HkPacket.CmdCtr++;
+                SC_OperData.HkPacket.Payload.RtsActiveErrCtr++;
+
+            } /* end if */
         }
-        else
-        { /* error */
-            CFE_EVS_SendEvent(SC_STARTRTSGRP_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Start RTS group error: FirstID=%d, LastID=%d", FirstId, LastId);
-            SC_OperData.HkPacket.CmdErrCtr++;
-        }
+
+        /* success */
+        CFE_EVS_SendEvent(SC_STARTRTSGRP_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Start RTS group: FirstID=%u, LastID=%u, Modified=%d",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum),
+                          (int)StartCount);
+        SC_OperData.HkPacket.Payload.CmdCtr++;
     }
+    else
+    { /* error */
+        CFE_EVS_SendEvent(SC_STARTRTSGRP_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Start RTS group error: FirstID=%u, LastID=%u",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum));
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+    }
+
+    return CFE_SUCCESS;
 }
-#endif
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Stop an RTS                                                     */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_StopRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_StopRtsCmd(const SC_StopRtsCmd_t *Cmd)
 {
-    uint16 RtsId;    /* RTS ID */
-    uint16 RtsIndex; /* RTS array index */
+    SC_RtsNum_t   RtsNum;   /* RTS number */
+    SC_RtsIndex_t RtsIndex; /* RTS array index */
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsCmd_t)))
+    RtsNum = Cmd->Payload.RtsNum;
+
+    /* check the command parameter */
+    if (SC_RtsNumIsValid(RtsNum))
     {
-        RtsId = ((SC_RtsCmd_t *)CmdPacket)->RtsId;
+        /* convert RTS ID to RTS array index */
+        RtsIndex = SC_RtsNumToIndex(RtsNum);
 
-        /* check the command parameter */
-        if (RtsId <= SC_NUMBER_OF_RTS)
-        {
-            /* convert RTS ID to RTS array index */
-            RtsIndex = SC_RTS_ID_TO_INDEX(RtsId);
+        /* stop the rts by calling a generic routine */
+        SC_KillRts(RtsIndex);
 
-            /* stop the rts by calling a generic routine */
-            SC_KillRts(RtsIndex);
+        SC_OperData.HkPacket.Payload.CmdCtr++;
 
-            SC_OperData.HkPacket.CmdCtr++;
-
-            CFE_EVS_SendEvent(SC_STOPRTS_CMD_INF_EID, CFE_EVS_EventType_INFORMATION, "RTS %03d Aborted", RtsId);
-        }
-        else
-        { /* the specified RTS is invalid */
-
-            /* the rts id is invalid */
-            CFE_EVS_SendEvent(SC_STOPRTS_CMD_ERR_EID, CFE_EVS_EventType_ERROR, "Stop RTS %03d rejected: Invalid RTS ID",
-                              RtsId);
-
-            SC_OperData.HkPacket.CmdErrCtr++;
-
-        } /* end if */
+        CFE_EVS_SendEvent(SC_STOPRTS_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "RTS %03u Aborted",
+                          SC_IDNUM_AS_UINT(RtsNum));
     }
+    else
+    { /* the specified RTS is invalid */
+
+        /* the rts id is invalid */
+        CFE_EVS_SendEvent(SC_STOPRTS_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Stop RTS %03u rejected: Invalid RTS ID",
+                          SC_IDNUM_AS_UINT(RtsNum));
+
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+    } /* end if */
+
+    return CFE_SUCCESS;
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == true)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Stop a group of RTS                                             */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_StopRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_StopRtsGrpCmd(const SC_StopRtsGrpCmd_t *Cmd)
 {
-    uint16 FirstId;
-    uint16 LastId;
-    uint16 FirstIndex; /* RTS array index */
-    uint16 LastIndex;
-    uint16 RtsIndex;
-    int32  StopCount = 0;
+    SC_RtsNum_t        FirstRtsNum;
+    SC_RtsNum_t        LastRtsNum;
+    SC_RtsIndex_t      FirstIndex; /* RTS array index */
+    SC_RtsIndex_t      LastIndex;
+    SC_RtsIndex_t      RtsIndex;
+    int32              StopCount = 0;
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsGrpCmd_t)))
+    FirstRtsNum = Cmd->Payload.FirstRtsNum;
+    LastRtsNum  = Cmd->Payload.LastRtsNum;
+
+    /* make sure the specified group is valid */
+    if (SC_RtsNumValidateRange(FirstRtsNum, LastRtsNum))
     {
-        FirstId = ((SC_RtsGrpCmd_t *)CmdPacket)->FirstRtsId;
-        LastId  = ((SC_RtsGrpCmd_t *)CmdPacket)->LastRtsId;
+        /* convert RTS ID to RTS array index */
+        FirstIndex = SC_RtsNumToIndex(FirstRtsNum);
+        LastIndex  = SC_RtsNumToIndex(LastRtsNum);
 
-        /* make sure the specified group is valid */
-        if ((FirstId > 0) && (LastId > 0) && (FirstId <= SC_NUMBER_OF_RTS) && (LastId <= SC_NUMBER_OF_RTS) &&
-            (FirstId <= LastId))
+        for (RtsIndex = FirstIndex; SC_IDX_LESS_OR_EQ(RtsIndex, LastIndex); SC_IDX_INCREMENT(RtsIndex))
         {
-            /* convert RTS ID to RTS array index */
-            FirstIndex = SC_RTS_ID_TO_INDEX(FirstId);
-            LastIndex  = SC_RTS_ID_TO_INDEX(LastId);
+            RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-            for (RtsIndex = FirstIndex; RtsIndex <= LastIndex; RtsIndex++)
+            /* count the entries that were actually stopped */
+            if (RtsInfoPtr->RtsStatus == SC_Status_EXECUTING)
             {
-                /* count the entries that were actually stopped */
-                if (SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING)
-                {
-                    SC_KillRts(RtsIndex);
-                    StopCount++;
-                }
+                SC_KillRts(RtsIndex);
+                StopCount++;
             }
+        }
 
-            /* success */
-            CFE_EVS_SendEvent(SC_STOPRTSGRP_CMD_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "Stop RTS group: FirstID=%d, LastID=%d, Modified=%d", FirstId, LastId, (int)StopCount);
-            SC_OperData.HkPacket.CmdCtr++;
-        }
-        else
-        { /* error */
-            CFE_EVS_SendEvent(SC_STOPRTSGRP_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Stop RTS group error: FirstID=%d, LastID=%d", FirstId, LastId);
-            SC_OperData.HkPacket.CmdErrCtr++;
-        }
+        /* success */
+        CFE_EVS_SendEvent(SC_STOPRTSGRP_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Stop RTS group: FirstID=%u, LastID=%u, Modified=%d",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum),
+                          (int)StopCount);
+        SC_OperData.HkPacket.Payload.CmdCtr++;
     }
+    else
+    { /* error */
+        CFE_EVS_SendEvent(SC_STOPRTSGRP_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Stop RTS group error: FirstID=%u, LastID=%u",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum));
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+    }
+
+    return CFE_SUCCESS;
 }
-#endif
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Disables an RTS                                                 */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_DisableRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_DisableRtsCmd(const SC_DisableRtsCmd_t *Cmd)
 {
-    uint16 RtsId;    /* RTS ID */
-    uint16 RtsIndex; /* RTS array index */
+    SC_RtsNum_t        RtsNum;   /* RTS number */
+    SC_RtsIndex_t      RtsIndex; /* RTS array index */
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsCmd_t)))
+    RtsNum = Cmd->Payload.RtsNum;
+
+    /* make sure tha specified rts is valid */
+    if (SC_RtsNumIsValid(RtsNum))
     {
-        RtsId = ((SC_RtsCmd_t *)CmdPacket)->RtsId;
+        /* convert RTS ID to RTS array index */
+        RtsIndex   = SC_RtsNumToIndex(RtsNum);
+        RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-        /* make sure tha specified rts is valid */
-        if (RtsId <= SC_NUMBER_OF_RTS)
-        {
-            /* convert RTS ID to RTS array index */
-            RtsIndex = SC_RTS_ID_TO_INDEX(RtsId);
+        /* disable the RTS */
+        RtsInfoPtr->DisabledFlag = true;
 
-            /* disable the RTS */
-            SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = true;
+        /* update the command status */
+        SC_OperData.HkPacket.Payload.CmdCtr++;
 
-            /* update the command status */
-            SC_OperData.HkPacket.CmdCtr++;
-
-            CFE_EVS_SendEvent(SC_DISABLE_RTS_DEB_EID, CFE_EVS_EventType_DEBUG, "Disabled RTS %03d", RtsId);
-        }
-        else
-        { /* it is not a valid RTS id */
-            CFE_EVS_SendEvent(SC_DISRTS_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Disable RTS %03d Rejected: Invalid RTS ID", RtsId);
-
-            /* update the command error status */
-            SC_OperData.HkPacket.CmdErrCtr++;
-        } /* end if */
+        CFE_EVS_SendEvent(SC_DISABLE_RTS_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Disabled RTS %03u",
+                          SC_IDNUM_AS_UINT(RtsNum));
     }
+    else
+    { /* it is not a valid RTS id */
+        CFE_EVS_SendEvent(SC_DISRTS_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Disable RTS %03u Rejected: Invalid RTS ID",
+                          SC_IDNUM_AS_UINT(RtsNum));
+
+        /* update the command error status */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+    } /* end if */
+
+    return CFE_SUCCESS;
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == true)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Disable a group of RTS                                          */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_DisableRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_DisableRtsGrpCmd(const SC_DisableRtsGrpCmd_t *Cmd)
 {
-    uint16 FirstId;
-    uint16 LastId;
-    uint16 FirstIndex; /* RTS array index */
-    uint16 LastIndex;
-    uint16 RtsIndex;
-    int32  DisableCount = 0;
+    SC_RtsNum_t        FirstRtsNum;
+    SC_RtsNum_t        LastRtsNum;
+    SC_RtsIndex_t      FirstIndex; /* RTS array index */
+    SC_RtsIndex_t      LastIndex;
+    SC_RtsIndex_t      RtsIndex;
+    int32              DisableCount = 0;
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsGrpCmd_t)))
+    FirstRtsNum = Cmd->Payload.FirstRtsNum;
+    LastRtsNum  = Cmd->Payload.LastRtsNum;
+
+    /* make sure the specified group is valid */
+    if (SC_RtsNumValidateRange(FirstRtsNum, LastRtsNum))
     {
-        FirstId = ((SC_RtsGrpCmd_t *)CmdPacket)->FirstRtsId;
-        LastId  = ((SC_RtsGrpCmd_t *)CmdPacket)->LastRtsId;
+        /* convert RTS ID to RTS array index */
+        FirstIndex = SC_RtsNumToIndex(FirstRtsNum);
+        LastIndex  = SC_RtsNumToIndex(LastRtsNum);
 
-        /* make sure the specified group is valid */
-        if ((FirstId > 0) && (LastId > 0) && (FirstId <= SC_NUMBER_OF_RTS) && (LastId <= SC_NUMBER_OF_RTS) &&
-            (FirstId <= LastId))
+        for (RtsIndex = FirstIndex; SC_IDX_LESS_OR_EQ(RtsIndex, LastIndex); SC_IDX_INCREMENT(RtsIndex))
         {
-            /* convert RTS ID to RTS array index */
-            FirstIndex = SC_RTS_ID_TO_INDEX(FirstId);
-            LastIndex  = SC_RTS_ID_TO_INDEX(LastId);
+            RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-            for (RtsIndex = FirstIndex; RtsIndex <= LastIndex; RtsIndex++)
+            /* count the entries that were actually disabled */
+            if (RtsInfoPtr->DisabledFlag == false)
             {
-                /* count the entries that were actually disabled */
-                if (SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false)
-                {
-                    DisableCount++;
-                    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = true;
-                }
+                DisableCount++;
+                RtsInfoPtr->DisabledFlag = true;
             }
+        }
 
-            /* success */
-            CFE_EVS_SendEvent(SC_DISRTSGRP_CMD_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "Disable RTS group: FirstID=%d, LastID=%d, Modified=%d", FirstId, LastId,
-                              (int)DisableCount);
-            SC_OperData.HkPacket.CmdCtr++;
-        }
-        else
-        { /* error */
-            CFE_EVS_SendEvent(SC_DISRTSGRP_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Disable RTS group error: FirstID=%d, LastID=%d", FirstId, LastId);
-            SC_OperData.HkPacket.CmdErrCtr++;
-        }
+        /* success */
+        CFE_EVS_SendEvent(SC_DISRTSGRP_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Disable RTS group: FirstID=%u, LastID=%u, Modified=%d",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum),
+                          (int)DisableCount);
+        SC_OperData.HkPacket.Payload.CmdCtr++;
     }
+    else
+    { /* error */
+        CFE_EVS_SendEvent(SC_DISRTSGRP_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Disable RTS group error: FirstID=%u, LastID=%u",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum));
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+    }
+
+    return CFE_SUCCESS;
 }
-#endif
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Enables an RTS                                                  */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_EnableRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_EnableRtsCmd(const SC_EnableRtsCmd_t *Cmd)
 {
-    uint16 RtsId;    /* RTS ID */
-    uint16 RtsIndex; /* RTS array index */
+    SC_RtsNum_t        RtsNum;   /* RTS number */
+    SC_RtsIndex_t      RtsIndex; /* RTS array index */
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsCmd_t)))
+    RtsNum = Cmd->Payload.RtsNum;
+
+    /* make sure the specified rts is valid */
+    if (SC_RtsNumIsValid(RtsNum))
     {
-        RtsId = ((SC_RtsCmd_t *)CmdPacket)->RtsId;
+        /* convert RTS ID to RTS array index */
+        RtsIndex   = SC_RtsNumToIndex(RtsNum);
+        RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-        /* make sure the specified rts is valid */
-        if ((RtsId > 0) && (RtsId <= SC_NUMBER_OF_RTS))
-        {
-            /* convert RTS ID to RTS array index */
-            RtsIndex = SC_RTS_ID_TO_INDEX(RtsId);
+        /* re-enable the RTS */
+        RtsInfoPtr->DisabledFlag = false;
 
-            /* re-enable the RTS */
-            SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
+        /* update the command status */
+        SC_OperData.HkPacket.Payload.CmdCtr++;
 
-            /* update the command status */
-            SC_OperData.HkPacket.CmdCtr++;
-
-            CFE_EVS_SendEvent(SC_ENABLE_RTS_DEB_EID, CFE_EVS_EventType_DEBUG, "Enabled RTS %03d", RtsId);
-        }
-        else
-        { /* it is not a valid RTS id */
-            CFE_EVS_SendEvent(SC_ENARTS_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Enable RTS %03d Rejected: Invalid RTS ID", RtsId);
-
-            /* update the command error status */
-            SC_OperData.HkPacket.CmdErrCtr++;
-
-        } /* end if */
+        CFE_EVS_SendEvent(SC_ENABLE_RTS_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Enabled RTS %03u",
+                          SC_IDNUM_AS_UINT(RtsNum));
     }
+    else
+    { /* it is not a valid RTS id */
+        CFE_EVS_SendEvent(SC_ENARTS_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Enable RTS %03u Rejected: Invalid RTS ID",
+                          SC_IDNUM_AS_UINT(RtsNum));
+
+        /* update the command error status */
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+
+    } /* end if */
+
+    return CFE_SUCCESS;
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == true)
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /* Enable a group of RTS                                           */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_EnableRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+CFE_Status_t SC_EnableRtsGrpCmd(const SC_EnableRtsGrpCmd_t *Cmd)
 {
-    uint16 FirstId;
-    uint16 LastId;
-    uint16 FirstIndex; /* RTS array index */
-    uint16 LastIndex;
-    uint16 RtsIndex;
-    int32  EnableCount = 0;
+    SC_RtsNum_t        FirstRtsNum;
+    SC_RtsNum_t        LastRtsNum;
+    SC_RtsIndex_t      FirstIndex; /* RTS array index */
+    SC_RtsIndex_t      LastIndex;
+    SC_RtsIndex_t      RtsIndex;
+    int32              EnableCount = 0;
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    if (SC_VerifyCmdLength(&CmdPacket->Msg, sizeof(SC_RtsGrpCmd_t)))
+    FirstRtsNum = Cmd->Payload.FirstRtsNum;
+    LastRtsNum  = Cmd->Payload.LastRtsNum;
+
+    /* make sure the specified group is valid */
+    if (SC_RtsNumValidateRange(FirstRtsNum, LastRtsNum))
     {
-        FirstId = ((SC_RtsGrpCmd_t *)CmdPacket)->FirstRtsId;
-        LastId  = ((SC_RtsGrpCmd_t *)CmdPacket)->LastRtsId;
+        /* convert RTS ID to RTS array index */
+        FirstIndex = SC_RtsNumToIndex(FirstRtsNum);
+        LastIndex  = SC_RtsNumToIndex(LastRtsNum);
 
-        /* make sure the specified group is valid */
-        if ((FirstId > 0) && (LastId > 0) && (FirstId <= SC_NUMBER_OF_RTS) && (LastId <= SC_NUMBER_OF_RTS) &&
-            (FirstId <= LastId))
+        for (RtsIndex = FirstIndex; SC_IDX_LESS_OR_EQ(RtsIndex, LastIndex); SC_IDX_INCREMENT(RtsIndex))
         {
-            /* convert RTS ID to RTS array index */
-            FirstIndex = SC_RTS_ID_TO_INDEX(FirstId);
-            LastIndex  = SC_RTS_ID_TO_INDEX(LastId);
+            RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-            for (RtsIndex = FirstIndex; RtsIndex <= LastIndex; RtsIndex++)
+            /* count the entries that were actually enabled */
+            if (RtsInfoPtr->DisabledFlag == true)
             {
-                /* count the entries that were actually enabled */
-                if (SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true)
-                {
-                    EnableCount++;
-                    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-                }
+                EnableCount++;
+                RtsInfoPtr->DisabledFlag = false;
             }
+        }
 
-            /* success */
-            CFE_EVS_SendEvent(SC_ENARTSGRP_CMD_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "Enable RTS group: FirstID=%d, LastID=%d, Modified=%d", FirstId, LastId,
-                              (int)EnableCount);
-            SC_OperData.HkPacket.CmdCtr++;
-        }
-        else
-        { /* error */
-            CFE_EVS_SendEvent(SC_ENARTSGRP_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "Enable RTS group error: FirstID=%d, LastID=%d", FirstId, LastId);
-            SC_OperData.HkPacket.CmdErrCtr++;
-        }
+        /* success */
+        CFE_EVS_SendEvent(SC_ENARTSGRP_CMD_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "Enable RTS group: FirstID=%u, LastID=%u, Modified=%d",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum),
+                          (int)EnableCount);
+        SC_OperData.HkPacket.Payload.CmdCtr++;
     }
+    else
+    { /* error */
+        CFE_EVS_SendEvent(SC_ENARTSGRP_CMD_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "Enable RTS group error: FirstID=%u, LastID=%u",
+                          SC_IDNUM_AS_UINT(FirstRtsNum),
+                          SC_IDNUM_AS_UINT(LastRtsNum));
+        SC_OperData.HkPacket.Payload.CmdErrCtr++;
+    }
+
+    return CFE_SUCCESS;
 }
-#endif
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
 /*  Kill an RTS and clear out its data                             */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_KillRts(uint16 RtsIndex)
+void SC_KillRts(SC_RtsIndex_t RtsIndex)
 {
+    SC_RtsInfoEntry_t *RtsInfoPtr;
+
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
+
     /* validate RTS array index */
-    if (RtsIndex >= SC_NUMBER_OF_RTS)
+    if (!SC_RtsIndexIsValid(RtsIndex))
     {
-        CFE_EVS_SendEvent(SC_KILLRTS_INV_INDEX_ERR_EID, CFE_EVS_EventType_ERROR, "RTS kill error: invalid RTS index %d",
-                          RtsIndex);
+        CFE_EVS_SendEvent(SC_KILLRTS_INV_INDEX_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "RTS kill error: invalid RTS index %u",
+                          SC_IDX_AS_UINT(RtsIndex));
     }
-    else if (SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING)
+    else if (RtsInfoPtr->RtsStatus == SC_Status_EXECUTING)
     {
         /*
-         ** Stop the RTS from executing
-         */
-        SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus       = SC_LOADED;
-        SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime = SC_MAX_TIME;
+        ** Stop the RTS from executing
+        */
+        RtsInfoPtr->RtsStatus            = SC_Status_LOADED;
+        RtsInfoPtr->NextCommandTgtWakeup = SC_MAX_WAKEUP_CNT;
 
         /*
-         ** Note: the rest of the fields are left alone
-         ** to provide information on where the
-         ** rts stopped. They are cleared out when it is restarted.
-         */
+        ** Note: the rest of the fields are left alone
+        ** to provide information on where the
+        ** rts stopped. They are cleared out when it is restarted.
+        */
 
         if (SC_OperData.RtsCtrlBlckAddr->NumRtsActive > 0)
         {
@@ -578,38 +628,42 @@ void SC_KillRts(uint16 RtsIndex)
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
-/* Start an RTS on initilization                                   */
+/* Start an RTS on initialization                                  */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-void SC_AutoStartRts(uint16 RtsNumber)
+void SC_AutoStartRts(SC_RtsNum_t RtsNum)
 {
-    SC_RtsCmd_t CmdPkt; /* the command packet to start an RTS */
+    SC_StartRtsCmd_t   CmdPkt; /* the command packet to start an RTS */
+    CFE_MSG_Message_t *MsgPtr;
 
     memset(&CmdPkt, 0, sizeof(CmdPkt));
+    MsgPtr = (CFE_MSG_Message_t *)&CmdPkt;
 
     /* validate RTS ID */
-    if ((RtsNumber > 0) && (RtsNumber <= SC_NUMBER_OF_RTS))
+    if (SC_RtsNumIsValid(RtsNum))
     {
         /*
          ** Format the command packet to start the first RTS
          */
-        CFE_MSG_Init(&CmdPkt.CmdHeader.Msg, CFE_SB_ValueToMsgId(SC_CMD_MID), sizeof(SC_RtsCmd_t));
+        CFE_MSG_Init(MsgPtr, CFE_SB_ValueToMsgId(SC_CMD_MID), sizeof(CmdPkt));
 
-        CFE_MSG_SetFcnCode(&CmdPkt.CmdHeader.Msg, SC_START_RTS_CC);
+        CFE_MSG_SetFcnCode(MsgPtr, SC_START_RTS_CC);
 
         /*
          ** Get the RTS ID to start.
          */
-        CmdPkt.RtsId = RtsNumber;
+        CmdPkt.Payload.RtsNum = RtsNum;
 
         /*
          ** Now send the command back to SC
          */
-        CFE_SB_TransmitMsg(&CmdPkt.CmdHeader.Msg, true);
+        CFE_SB_TransmitMsg(MsgPtr, true);
     }
     else
     {
-        CFE_EVS_SendEvent(SC_AUTOSTART_RTS_INV_ID_ERR_EID, CFE_EVS_EventType_ERROR,
-                          "RTS autostart error: invalid RTS ID %d", RtsNumber);
+        CFE_EVS_SendEvent(SC_AUTOSTART_RTS_INV_ID_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "RTS autostart error: invalid RTS ID %u",
+                          SC_IDNUM_AS_UINT(RtsNum));
     }
 }

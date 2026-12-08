@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,81 +16,163 @@
  * limitations under the License.
  ************************************************************************/
 
-/*
- * Includes
+/**
+ * @file
+ *
+ * Auto-Generated stub implementations for functions defined in sc_rtsrq header
  */
 
 #include "sc_rtsrq.h"
+#include "utgenstub.h"
 
-/* UT includes */
-#include "uttest.h"
-#include "utassert.h"
-#include "utstubs.h"
-
-void SC_StartRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_AutoStartRts()
+ * ----------------------------------------------------
+ */
+void SC_AutoStartRts(SC_RtsNum_t RtsNum)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_StartRtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_StartRtsCmd);
+    UT_GenStub_AddParam(SC_AutoStartRts, SC_RtsNum_t, RtsNum);
+
+    UT_GenStub_Execute(SC_AutoStartRts, Basic, NULL);
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == TRUE)
-void SC_StartRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_DisableRtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_DisableRtsCmd(const SC_DisableRtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_StartRtsGrpCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_StartRtsGrpCmd);
+    UT_GenStub_SetupReturnBuffer(SC_DisableRtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_DisableRtsCmd, const SC_DisableRtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_DisableRtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_DisableRtsCmd, CFE_Status_t);
 }
 
-#endif
-void SC_StopRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_DisableRtsGrpCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_DisableRtsGrpCmd(const SC_DisableRtsGrpCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_StopRtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_StopRtsCmd);
+    UT_GenStub_SetupReturnBuffer(SC_DisableRtsGrpCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_DisableRtsGrpCmd, const SC_DisableRtsGrpCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_DisableRtsGrpCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_DisableRtsGrpCmd, CFE_Status_t);
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == TRUE)
-void SC_StopRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_EnableRtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_EnableRtsCmd(const SC_EnableRtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_StopRtsGrpCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_StopRtsGrpCmd);
+    UT_GenStub_SetupReturnBuffer(SC_EnableRtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_EnableRtsCmd, const SC_EnableRtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_EnableRtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_EnableRtsCmd, CFE_Status_t);
 }
 
-#endif
-void SC_DisableRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_EnableRtsGrpCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_EnableRtsGrpCmd(const SC_EnableRtsGrpCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_DisableRtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_DisableRtsCmd);
+    UT_GenStub_SetupReturnBuffer(SC_EnableRtsGrpCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_EnableRtsGrpCmd, const SC_EnableRtsGrpCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_EnableRtsGrpCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_EnableRtsGrpCmd, CFE_Status_t);
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == TRUE)
-void SC_DisableRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_KillRts()
+ * ----------------------------------------------------
+ */
+void SC_KillRts(SC_RtsIndex_t RtsIndex)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_DisableRtsGrpCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_DisableRtsGrpCmd);
-}
-#endif
+    UT_GenStub_AddParam(SC_KillRts, SC_RtsIndex_t, RtsIndex);
 
-void SC_EnableRtsCmd(const CFE_SB_Buffer_t *CmdPacket)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_EnableRtsCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_EnableRtsCmd);
+    UT_GenStub_Execute(SC_KillRts, Basic, NULL);
 }
 
-#if (SC_ENABLE_GROUP_COMMANDS == TRUE)
-void SC_EnableRtsGrpCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_StartRtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_StartRtsCmd(const SC_StartRtsCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_EnableRtsGrpCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_EnableRtsGrpCmd);
-}
-#endif
+    UT_GenStub_SetupReturnBuffer(SC_StartRtsCmd, CFE_Status_t);
 
-void SC_KillRts(uint16 RtsIndex)
-{
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_KillRts), RtsIndex);
-    UT_DEFAULT_IMPL(SC_KillRts);
+    UT_GenStub_AddParam(SC_StartRtsCmd, const SC_StartRtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_StartRtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_StartRtsCmd, CFE_Status_t);
 }
 
-void SC_AutoStartRts(uint16 RtsNumber)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_StartRtsGrpCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_StartRtsGrpCmd(const SC_StartRtsGrpCmd_t *Cmd)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_AutoStartRts), RtsNumber);
-    UT_DEFAULT_IMPL(SC_AutoStartRts);
+    UT_GenStub_SetupReturnBuffer(SC_StartRtsGrpCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_StartRtsGrpCmd, const SC_StartRtsGrpCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_StartRtsGrpCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_StartRtsGrpCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_StopRtsCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_StopRtsCmd(const SC_StopRtsCmd_t *Cmd)
+{
+    UT_GenStub_SetupReturnBuffer(SC_StopRtsCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_StopRtsCmd, const SC_StopRtsCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_StopRtsCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_StopRtsCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_StopRtsGrpCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_StopRtsGrpCmd(const SC_StopRtsGrpCmd_t *Cmd)
+{
+    UT_GenStub_SetupReturnBuffer(SC_StopRtsGrpCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_StopRtsGrpCmd, const SC_StopRtsGrpCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_StopRtsGrpCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_StopRtsGrpCmd, CFE_Status_t);
 }

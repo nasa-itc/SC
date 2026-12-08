@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -19,75 +18,17 @@
 
 /**
  * @file
- *   Specification for the CFS Stored Command (SC) command and telemetry
- *   message constant definitions.
+ *   Specification for the CFS Stored Command (SC) command function codes
  *
  * @note
- *   DO NOT PUT ANY TYPEDEFS OR STRUCTURE DEFINITIONS IN THIS FILE!
- *   ADD THEM TO sc_msg.h IF NEEDED!
+ *   This file should be strictly limited to the command/function code (CC)
+ *   macro definitions.  Other definitions such as enums, typedefs, or other
+ *   macros should be placed in the msgdefs.h or msg.h files.
  */
-#ifndef SC_MSGDEFS_H
-#define SC_MSGDEFS_H
+#ifndef SC_FCNCODES_H
+#define SC_FCNCODES_H
 
-/************************************************************************
- * Macro Definitions
- ************************************************************************/
-
-/**
- * \name Which processor runs next
- * \{
- */
-#define SC_ATP  0    /**< \brief ATP process next */
-#define SC_RTP  1    /**< \brief RTP process next */
-#define SC_NONE 0xFF /**< \brief No pending process */
-/**\}*/
-
-#define SC_MAX_TIME 0xFFFFFFFF /**< \brief Maximum time in SC */
-
-/**
- * \name ATS/RTS Cmd Status macros
- * \{
- */
-#define SC_EMPTY           0 /**< \brief the object is not loaded */
-#define SC_LOADED          1 /**< \brief the object is loaded */
-#define SC_IDLE            2 /**< \brief the object is not executing */
-#define SC_EXECUTED        3 /**< \brief the object has completed executing */
-#define SC_SKIPPED         4 /**< \brief the object (ats command) was skipped */
-#define SC_EXECUTING       5 /**< \brief the object is currently executing */
-#define SC_FAILED_CHECKSUM 6 /**< \brief the object failed a checksum test */
-#define SC_FAILED_DISTRIB  7 /**< \brief the object could not be sent on the SWB */
-#define SC_STARTING        8 /**< \brief used when an inline switch is executed */
-/**\}*/
-
-/**
- * \name Defines for each ATS
- * \{
- */
-#define SC_NO_ATS 0 /**<\ brief No ATS */
-#define SC_ATSA   1 /**< \brief ATS A */
-#define SC_ATSB   2 /**< \brief ATS B */
-/**\}*/
-
-/**
- * \name constants for config parameters for which TIME to use
- * \{
- */
-#define SC_USE_CFE_TIME 0 /**< \brief Use cFE configured time */
-#define SC_USE_TAI      1 /**< \brief Use TAI Time */
-#define SC_USE_UTC      2 /**< \brief USE UTC Time */
-/**\}*/
-
-#define SC_INVALID_RTS_NUMBER 0 /**< \brief Invalid RTS number */
-
-#define SC_NUMBER_OF_ATS 2 /**< \brief the number of Absolute Time Sequences */
-
-/**
- * \name SC Continue Flags
- * \{
- */
-#define SC_CONTINUE_TRUE  1 /**< \brief Continue on failure */
-#define SC_CONTINUE_FALSE 0 /**< \brief Do not continue on failure */
-/**\}*/
+#include "sc_fcncode_values.h"
 
 /**
  * \defgroup cfssccmdcodes CFS Stored Command Command Codes
@@ -101,12 +42,12 @@
  *       Implements the Noop command that insures the SC app is alive
  *
  *  \par Command Structure
- *       #SC_NoArgsCmd_t
+ *       #SC_NoopCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_NOOP_INF_EID informational event message will be
  *         generated when the command is received
  *
@@ -115,8 +56,8 @@
  *       - Command packet length not as expected
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - Error specific event message #SC_LEN_ERR_EID
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - Error specific event message #SC_CMD_LEN_ERR_EID
  *
  *  \par Criticality
  *       None
@@ -132,12 +73,12 @@
  *       Resets the SC housekeeping counters
  *
  *  \par Command Structure
- *       #SC_NoArgsCmd_t
+ *       #SC_ResetCountersCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will be cleared
+ *       - #SC_HkTlm_Payload_t.CmdCtr will be cleared
  *       - The #SC_STARTATS_CMD_INF_EID informational event message will be
  *         generated when the command is received
  *
@@ -146,8 +87,8 @@
  *       - Command packet length not as expected
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - Error specific event message #SC_LEN_ERR_EID
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - Error specific event message #SC_CMD_LEN_ERR_EID
  *
  *  \par Criticality
  *       None
@@ -168,7 +109,7 @@
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *
  *  \par Error Conditions
  *       This command may fail for the following reason(s):
@@ -179,7 +120,7 @@
  *       - All command were skipped
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -195,12 +136,12 @@
  *       Stops the specified ATS
  *
  *  \par Command Structure
- *       #SC_NoArgsCmd_t
+ *       #SC_StopAtsCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - the #SC_STOPATS_CMD_INF_EID event message will be generated
  *
  **
@@ -209,14 +150,14 @@
  *       - Command packet length not as expected
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *
  *  \par Criticality
  *       None
  *
  *  \sa #SC_START_ATS_CC
  */
-#define SC_STOP_ATS_CC 3
+#define SC_STOP_ATS_CC  3
 
 /**
  * \brief Start an RTS
@@ -225,12 +166,12 @@
  *       Starts the specified RTS
  *
  *  \par Command Structure
- *       #SC_RtsCmd_t
+ *       #SC_StartRtsCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_STARTRTS_CMD_DBG_EID will be sent
  *
  *  \par Error Conditions
@@ -243,8 +184,8 @@
  *       - Invalid RTS ID
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - #SC_HkTlm_t.RtsActiveErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.RtsActiveErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -261,12 +202,12 @@
  *       Stops the specified RTS
  *
  *  \par Command Structure
- *       #SC_RtsCmd_t
+ *       #SC_StopRtsCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_STOPRTS_CMD_INF_EID will be sent
  *
  *  \par Error Conditions
@@ -275,7 +216,7 @@
  *       - RTS ID is invalid
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -292,13 +233,13 @@
  *       Disables the specified RTS
  *
  *  \par Command Structure
- *       #SC_RtsCmd_t
+ *       #SC_DisableRtsCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
- *       - The #SC_DISABLE_RTS_DEB_EID will be sent
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
+ *       - The #SC_DISABLE_RTS_INF_EID will be sent
  *
  *  \par Error Conditions
  *       This command may fail for the following reason(s):
@@ -306,7 +247,7 @@
  *       - RTS ID is invalid
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -323,13 +264,13 @@
  *       Enables the specified RTS
  *
  *  \par Command Structure
- *       #SC_RtsCmd_t
+ *       #SC_EnableRtsCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
- *       - The #SC_ENABLE_RTS_DEB_EID will be sent
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
+ *       - The #SC_ENABLE_RTS_INF_EID will be sent
  *
  *  \par Error Conditions
  *       This command may fail for the following reason(s):
@@ -337,7 +278,7 @@
  *       - RTS ID is invalid
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -354,12 +295,12 @@
  *       Switches the running ATS and the ATS no running
  *
  *  \par Command Structure
- *       #SC_NoArgsCmd_t
+ *       #SC_SwitchAtsCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_SWITCH_ATS_CMD_INF_EID will be sent
  *
  *  \par Error Conditions
@@ -369,7 +310,7 @@
  *       - There is no currently running ATS to switch from
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -389,7 +330,7 @@
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_JUMP_ATS_INF_EID will be sent
  *
  *  \par Error Conditions
@@ -399,7 +340,7 @@
  *       - No ATS is active
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -416,13 +357,13 @@
  *        checksum validation before being sent out.
  *
  *  \par Command Structure
- *       #SC_SetContinueAtsOnFailureCmd_t
+ *       #SC_ContinueAtsOnFailureCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
- *       - The #SC_CONT_CMD_DEB_EID will be sent
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
+ *       - The #SC_CONT_CMD_INF_EID will be sent
  *
  *  \par Error Conditions
  *       This command may fail for the following reason(s):
@@ -430,7 +371,7 @@
  *       - Invalid State specified
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -450,7 +391,7 @@
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *
  *  \par Error Conditions
  *       This command may fail for the following reason(s):
@@ -460,7 +401,7 @@
  *       - Append table contents too large to fit in ATS free space
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
  *       - Error specific event message
  *
  *  \par Criticality
@@ -485,7 +426,7 @@
  *       any source other than cFE Table Services.
  *
  *  \par Command Structure
- *       #CFE_TBL_NotifyCmd_t
+ *       #SC_ManageTableCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified via:
@@ -505,7 +446,6 @@
  */
 #define SC_MANAGE_TABLE_CC 12
 
-#if (SC_ENABLE_GROUP_COMMANDS == true)
 /**
  * \brief START a group of RTS
  *
@@ -517,12 +457,12 @@
  *       currently LOADED, ENABLED and STOPPED.
  *
  *  \par Command Structure
- *       #SC_RtsGrpCmd_t
+ *       #SC_StartRtsGrpCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - #SC_STARTRTSGRP_CMD_INF_EID event will indicate the number of RTS
  *         in the group that were actually STARTED by the command.
  *
@@ -536,8 +476,8 @@
  *         whether any RTS in the group is actually STARTED by the command.
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - The #SC_LEN_ERR_EID event will indicate invalid command packet length.
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - The #SC_CMD_LEN_ERR_EID event will indicate invalid command packet length.
  *       - The #SC_STARTRTSGRP_CMD_ERR_EID event will indicate invalid group definition.
  *
  *  \par Criticality
@@ -557,12 +497,12 @@
  *       This command STOPS each RTS in the specified group that is currently STARTED.
  *
  *  \par Command Structure
- *       #SC_RtsGrpCmd_t
+ *       #SC_StopRtsGrpCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_STOPRTSGRP_CMD_INF_EID event will indicate the number of RTS
  *         in the group that were actually STOPPED by the command
  *
@@ -576,8 +516,8 @@
  *         whether any RTS in the group is actually STOPPED by the command.
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - The #SC_LEN_ERR_EID event will indicate invalid command packet length.
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - The #SC_CMD_LEN_ERR_EID event will indicate invalid command packet length.
  *       - The #SC_STOPRTSGRP_CMD_ERR_EID event will indicate invalid group definition.
  *
  *  \par Criticality
@@ -595,12 +535,12 @@
  *       This command sets the enable state for the specified group of RTS to DISABLED.
  *
  *  \par Command Structure
- *       #SC_RtsGrpCmd_t
+ *       #SC_DisableRtsGrpCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_DISRTSGRP_CMD_INF_EID event will indicate the number of RTS
  *         in the group that were changed from ENABLED to DISABLED by the command
  *
@@ -614,8 +554,8 @@
  *         whether the group contained an RTS that was not already DISABLED.
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - The #SC_LEN_ERR_EID event will indicate invalid command packet length.
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - The #SC_CMD_LEN_ERR_EID event will indicate invalid command packet length.
  *       - The #SC_DISRTSGRP_CMD_ERR_EID event will indicate invalid group definition.
  *
  *  \par Criticality
@@ -633,12 +573,12 @@
  *       This command sets the enable state for the specified group of RTS to ENABLED.
  *
  *  \par Command Structure
- *       #SC_RtsGrpCmd_t
+ *       #SC_EnableRtsGrpCmd_t
  *
  *  \par Command Verification
  *       Successful execution of this command may be verified with
  *       the following telemetry:
- *       - #SC_HkTlm_t.CmdCtr will increment
+ *       - #SC_HkTlm_Payload_t.CmdCtr will increment
  *       - The #SC_ENARTSGRP_CMD_INF_EID event will indicate success and display the
  *         number of RTS that were changed from DISABLED to ENABLED by the command.
  *
@@ -652,8 +592,8 @@
  *         whether the group contained an RTS that was not already ENABLED.
  *
  *  \par Evidence of failure may be found in the following telemetry:
- *       - #SC_HkTlm_t.CmdErrCtr will increment
- *       - The #SC_LEN_ERR_EID event will indicate invalid command packet length.
+ *       - #SC_HkTlm_Payload_t.CmdErrCtr will increment
+ *       - The #SC_CMD_LEN_ERR_EID event will indicate invalid command packet length.
  *       - The #SC_ENARTSGRP_CMD_ERR_EID event will indicate invalid group definition.
  *
  *  \par Criticality
@@ -662,8 +602,6 @@
  *  \sa #SC_DISABLE_RTS_GRP_CC
  */
 #define SC_ENABLE_RTS_GRP_CC 16
-
-#endif
 
 /**\}*/
 

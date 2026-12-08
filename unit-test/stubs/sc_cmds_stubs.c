@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,75 +16,158 @@
  * limitations under the License.
  ************************************************************************/
 
-/*
- * Includes
+/**
+ * @file
+ *
+ * Auto-Generated stub implementations for functions defined in sc_cmds header
  */
 
 #include "sc_cmds.h"
+#include "utgenstub.h"
 
-/* UT includes */
-#include "uttest.h"
-#include "utassert.h"
-#include "utstubs.h"
-
-void SC_TableManageCmd(const CFE_SB_Buffer_t *CmdPacket)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_TableManageCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_TableManageCmd);
-}
-
-void SC_ManageRtsTable(int32 ArrayIndex)
-{
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_ManageRtsTable), ArrayIndex);
-    UT_DEFAULT_IMPL(SC_ManageRtsTable);
-}
-
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ManageAtsTable()
+ * ----------------------------------------------------
+ */
 void SC_ManageAtsTable(int32 ArrayIndex)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_ManageAtsTable), ArrayIndex);
-    UT_DEFAULT_IMPL(SC_ManageAtsTable);
+    UT_GenStub_AddParam(SC_ManageAtsTable, int32, ArrayIndex);
+
+    UT_GenStub_Execute(SC_ManageAtsTable, Basic, NULL);
 }
 
-void SC_ManageAppendTable(void)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ManageRtsTable()
+ * ----------------------------------------------------
+ */
+void SC_ManageRtsTable(int32 ArrayIndex)
 {
-    UT_DEFAULT_IMPL(SC_ManageAppendTable);
+    UT_GenStub_AddParam(SC_ManageRtsTable, int32, ArrayIndex);
+
+    UT_GenStub_Execute(SC_ManageRtsTable, Basic, NULL);
 }
 
-void SC_ProcessRequest(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ManageTable()
+ * ----------------------------------------------------
+ */
+void SC_ManageTable(SC_TableType type, int32 ArrayIndex)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_ProcessRequest), CmdPacket);
-    UT_DEFAULT_IMPL(SC_ProcessRequest);
+    UT_GenStub_AddParam(SC_ManageTable, SC_TableType, type);
+    UT_GenStub_AddParam(SC_ManageTable, int32, ArrayIndex);
+
+    UT_GenStub_Execute(SC_ManageTable, Basic, NULL);
 }
 
-void SC_ProcessCommand(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ManageTableCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_ManageTableCmd(const SC_ManageTableCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_ProcessCommand), CmdPacket);
-    UT_DEFAULT_IMPL(SC_ProcessCommand);
+    UT_GenStub_SetupReturnBuffer(SC_ManageTableCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_ManageTableCmd, const SC_ManageTableCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_ManageTableCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ManageTableCmd, CFE_Status_t);
 }
 
-void SC_NoOpCmd(const CFE_SB_Buffer_t *CmdPacket)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_NoopCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_NoopCmd(const SC_NoopCmd_t *Cmd)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_NoOpCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_NoOpCmd);
+    UT_GenStub_SetupReturnBuffer(SC_NoopCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_NoopCmd, const SC_NoopCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_NoopCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_NoopCmd, CFE_Status_t);
 }
 
-void SC_ResetCountersCmd(const CFE_SB_Buffer_t *CmdPacket)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_ResetCountersCmd), CmdPacket);
-    UT_DEFAULT_IMPL(SC_ResetCountersCmd);
-}
-
-void SC_SendHkPacket(void)
-{
-    UT_DEFAULT_IMPL(SC_SendHkPacket);
-}
-
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ProcessAtpCmd()
+ * ----------------------------------------------------
+ */
 void SC_ProcessAtpCmd(void)
 {
-    UT_DEFAULT_IMPL(SC_ProcessAtpCmd);
+    UT_GenStub_Execute(SC_ProcessAtpCmd, Basic, NULL);
 }
 
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ProcessRtpCommand()
+ * ----------------------------------------------------
+ */
 void SC_ProcessRtpCommand(void)
 {
-    UT_DEFAULT_IMPL(SC_ProcessRtpCommand);
+    UT_GenStub_Execute(SC_ProcessRtpCommand, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ResetCountersCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_ResetCountersCmd(const SC_ResetCountersCmd_t *Cmd)
+{
+    UT_GenStub_SetupReturnBuffer(SC_ResetCountersCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_ResetCountersCmd, const SC_ResetCountersCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_ResetCountersCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ResetCountersCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_SendHkCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_SendHkCmd(const SC_SendHkCmd_t *Cmd)
+{
+    UT_GenStub_SetupReturnBuffer(SC_SendHkCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_SendHkCmd, const SC_SendHkCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_SendHkCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_SendHkCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_SendHkPacket()
+ * ----------------------------------------------------
+ */
+void SC_SendHkPacket(void)
+{
+    UT_GenStub_Execute(SC_SendHkPacket, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_WakeupCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t SC_WakeupCmd(const SC_WakeupCmd_t *Cmd)
+{
+    UT_GenStub_SetupReturnBuffer(SC_WakeupCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(SC_WakeupCmd, const SC_WakeupCmd_t *, Cmd);
+
+    UT_GenStub_Execute(SC_WakeupCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_WakeupCmd, CFE_Status_t);
 }

@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,95 +16,192 @@
  * limitations under the License.
  ************************************************************************/
 
-/*
- * Includes
+/**
+ * @file
+ *
+ * Auto-Generated stub implementations for functions defined in sc_loads header
  */
 
 #include "sc_loads.h"
+#include "utgenstub.h"
 
-/* UT includes */
-#include "uttest.h"
-#include "utassert.h"
-#include "utstubs.h"
-
-bool SC_ParseRts(uint32 Buffer[])
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_BuildTimeIndexTable()
+ * ----------------------------------------------------
+ */
+void SC_BuildTimeIndexTable(SC_AtsIndex_t AtsIndex)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_ParseRts), Buffer);
-    return UT_DEFAULT_IMPL(SC_ParseRts);
+    UT_GenStub_AddParam(SC_BuildTimeIndexTable, SC_AtsIndex_t, AtsIndex);
+
+    UT_GenStub_Execute(SC_BuildTimeIndexTable, Basic, NULL);
 }
 
-void SC_BuildTimeIndexTable(uint16 AtsIndex)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_InitAtsTables()
+ * ----------------------------------------------------
+ */
+void SC_InitAtsTables(SC_AtsIndex_t AtsIndex)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_BuildTimeIndexTable), AtsIndex);
-    UT_DEFAULT_IMPL(SC_BuildTimeIndexTable);
+    UT_GenStub_AddParam(SC_InitAtsTables, SC_AtsIndex_t, AtsIndex);
+
+    UT_GenStub_Execute(SC_InitAtsTables, Basic, NULL);
 }
 
-void SC_Insert(uint16 AtsIndex, uint32 NewCmdIndex, uint32 ListLength)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_Insert()
+ * ----------------------------------------------------
+ */
+void SC_Insert(SC_AtsIndex_t AtsIndex, SC_CommandIndex_t NewCmdIndex, uint32 ListLength)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_Insert), AtsIndex);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_Insert), NewCmdIndex);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_Insert), ListLength);
-    UT_DEFAULT_IMPL(SC_Insert);
+    UT_GenStub_AddParam(SC_Insert, SC_AtsIndex_t, AtsIndex);
+    UT_GenStub_AddParam(SC_Insert, SC_CommandIndex_t, NewCmdIndex);
+    UT_GenStub_AddParam(SC_Insert, uint32, ListLength);
+
+    UT_GenStub_Execute(SC_Insert, Basic, NULL);
 }
 
-void SC_InitAtsTables(uint16 AtsIndex)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_LoadAts()
+ * ----------------------------------------------------
+ */
+void SC_LoadAts(SC_AtsIndex_t AtsIndex)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_InitAtsTables), AtsIndex);
-    UT_DEFAULT_IMPL(SC_InitAtsTables);
+    UT_GenStub_AddParam(SC_LoadAts, SC_AtsIndex_t, AtsIndex);
+
+    UT_GenStub_Execute(SC_LoadAts, Basic, NULL);
 }
 
-int32 SC_VerifyAtsTable(uint32 *Buffer, int32 BufferWords)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_LoadRts()
+ * ----------------------------------------------------
+ */
+void SC_LoadRts(SC_RtsIndex_t RtsIndex)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_VerifyAtsTable), Buffer);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_VerifyAtsTable), BufferWords);
-    return UT_DEFAULT_IMPL(SC_VerifyAtsTable);
+    UT_GenStub_AddParam(SC_LoadRts, SC_RtsIndex_t, RtsIndex);
+
+    UT_GenStub_Execute(SC_LoadRts, Basic, NULL);
 }
 
-int32 SC_VerifyAtsEntry(uint32 *Buffer, int32 EntryIndex, int32 BufferWords)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ParseRts()
+ * ----------------------------------------------------
+ */
+bool SC_ParseRts(uint32 Buffer32[])
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_VerifyAtsEntry), Buffer);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_VerifyAtsEntry), EntryIndex);
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_VerifyAtsEntry), BufferWords);
-    return UT_DEFAULT_IMPL(SC_VerifyAtsEntry);
+    UT_GenStub_SetupReturnBuffer(SC_ParseRts, bool);
+
+    UT_GenStub_Execute(SC_ParseRts, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ParseRts, bool);
 }
 
-void SC_LoadAts(uint16 AtsIndex)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ProcessAppend()
+ * ----------------------------------------------------
+ */
+void SC_ProcessAppend(SC_AtsIndex_t AtsIndex)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_LoadAts), AtsIndex);
-    UT_DEFAULT_IMPL(SC_LoadAts);
+    UT_GenStub_AddParam(SC_ProcessAppend, SC_AtsIndex_t, AtsIndex);
+
+    UT_GenStub_Execute(SC_ProcessAppend, Basic, NULL);
 }
 
-int32 SC_ValidateAts(void *TableData)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_ValidateAts), TableData);
-    return UT_DEFAULT_IMPL(SC_ValidateAts);
-}
-
-int32 SC_ValidateAppend(void *TableData)
-{
-    UT_Stub_RegisterContext(UT_KEY(SC_ValidateAppend), TableData);
-    return UT_DEFAULT_IMPL(SC_ValidateAppend);
-}
-
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_UpdateAppend()
+ * ----------------------------------------------------
+ */
 void SC_UpdateAppend(void)
 {
-    UT_DEFAULT_IMPL(SC_UpdateAppend);
+    UT_GenStub_Execute(SC_UpdateAppend, Basic, NULL);
 }
 
-void SC_ProcessAppend(uint16 AtsIndex)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ValidateAppend()
+ * ----------------------------------------------------
+ */
+int32 SC_ValidateAppend(void *TableData)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_ProcessAppend), AtsIndex);
-    UT_DEFAULT_IMPL(SC_ProcessAppend);
+    UT_GenStub_SetupReturnBuffer(SC_ValidateAppend, int32);
+
+    UT_GenStub_AddParam(SC_ValidateAppend, void *, TableData);
+
+    UT_GenStub_Execute(SC_ValidateAppend, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ValidateAppend, int32);
 }
 
-void SC_LoadRts(uint16 RtsIndex)
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ValidateAts()
+ * ----------------------------------------------------
+ */
+int32 SC_ValidateAts(void *TableData)
 {
-    UT_Stub_RegisterContextGenericArg(UT_KEY(SC_LoadRts), RtsIndex);
-    UT_DEFAULT_IMPL(SC_LoadRts);
+    UT_GenStub_SetupReturnBuffer(SC_ValidateAts, int32);
+
+    UT_GenStub_AddParam(SC_ValidateAts, void *, TableData);
+
+    UT_GenStub_Execute(SC_ValidateAts, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ValidateAts, int32);
 }
 
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_ValidateRts()
+ * ----------------------------------------------------
+ */
 int32 SC_ValidateRts(void *TableData)
 {
-    UT_Stub_RegisterContext(UT_KEY(SC_ValidateRts), TableData);
-    return UT_DEFAULT_IMPL(SC_ValidateRts);
+    UT_GenStub_SetupReturnBuffer(SC_ValidateRts, int32);
+
+    UT_GenStub_AddParam(SC_ValidateRts, void *, TableData);
+
+    UT_GenStub_Execute(SC_ValidateRts, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_ValidateRts, int32);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_VerifyAtsEntry()
+ * ----------------------------------------------------
+ */
+int32 SC_VerifyAtsEntry(uint32 *Buffer32, int32 EntryIndex, int32 BufferWords)
+{
+    UT_GenStub_SetupReturnBuffer(SC_VerifyAtsEntry, int32);
+
+    UT_GenStub_AddParam(SC_VerifyAtsEntry, uint32 *, Buffer32);
+    UT_GenStub_AddParam(SC_VerifyAtsEntry, int32, EntryIndex);
+    UT_GenStub_AddParam(SC_VerifyAtsEntry, int32, BufferWords);
+
+    UT_GenStub_Execute(SC_VerifyAtsEntry, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_VerifyAtsEntry, int32);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_VerifyAtsTable()
+ * ----------------------------------------------------
+ */
+int32 SC_VerifyAtsTable(uint32 *Buffer32, int32 BufferWords)
+{
+    UT_GenStub_SetupReturnBuffer(SC_VerifyAtsTable, int32);
+
+    UT_GenStub_AddParam(SC_VerifyAtsTable, uint32 *, Buffer32);
+    UT_GenStub_AddParam(SC_VerifyAtsTable, int32, BufferWords);
+
+    UT_GenStub_Execute(SC_VerifyAtsTable, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(SC_VerifyAtsTable, int32);
 }
