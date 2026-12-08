@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -68,7 +67,24 @@ SC_AbsTimeTag_t SC_GetAtsEntryTime(SC_AtsEntryHeader_t *Entry);
  *
  *  \return The absolute time tag
  */
-SC_AbsTimeTag_t SC_ComputeAbsTime(SC_RelTimeTag_t RelTime);
+SC_AbsTimeTag_t SC_ComputeAbsTime(uint32 RelTime);
+
+/**
+ * \brief Computes an absolute wakeup count from a relative wakeup count
+ *
+ *  \par Description
+ *       This function computes an absolute wakeup count based on the
+ *       current wakeup count and the relative wakeup count passed into
+ *       the function
+ *
+ *  \par Assumptions, External Events, and Notes:
+ *        None
+ *
+ *  \param [in]        RelWakeup        The relative wakeup count to compute from
+ *
+ *  \return The absolute wakeup count
+ */
+uint32 SC_ComputeAbsWakeup(uint32 RelWakeup);
 
 /**
  * \brief Compares absolute time
@@ -90,29 +106,6 @@ SC_AbsTimeTag_t SC_ComputeAbsTime(SC_RelTimeTag_t RelTime);
 bool SC_CompareAbsTime(SC_AbsTimeTag_t AbsTime1, SC_AbsTimeTag_t AbsTime2);
 
 /**
- * \brief Verify command message length
- *
- *  \par Description
- *       This routine will check if the actual length of a software bus
- *       command message matches the expected length and send an
- *       error event message if a mismatch occurs
- *
- *  \par Assumptions, External Events, and Notes:
- *       None
- *
- *  \param [in]   Msg              Pointer to message
- *  \param [in]   ExpectedLength   The expected length of the message
- *                                 based upon the command code
- *
- *  \return Boolean length verification result
- *  \retval true  Length matches expected
- *  \retval false Length does not match expected
- *
- *  \sa #SC_LEN_ERR_EID
- */
-bool SC_VerifyCmdLength(const CFE_MSG_Message_t *Msg, size_t ExpectedLength);
-
-/**
  * \brief Toggles the ATS index
  *
  *  \par Description
@@ -128,8 +121,19 @@ bool SC_VerifyCmdLength(const CFE_MSG_Message_t *Msg, size_t ExpectedLength);
  *  \retval 0 When current ATS index is 1
  *  \retval 1 When current ATS index is 0
  *
- *  \sa #SC_LEN_ERR_EID
+ *  \sa #SC_CMD_LEN_ERR_EID
  */
-uint16 SC_ToggleAtsIndex(void);
+SC_AtsIndex_t SC_ToggleAtsIndex(void);
+
+/**
+ * \brief Finds the time accessor object associated with the given time ref
+ *
+ * \par Description
+ *      Translates the enumeration value into a time accessor
+ *
+ * \param TimeRef Selected time reference enumeration value
+ * \returns Time accessor object
+ */
+SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef);
 
 #endif

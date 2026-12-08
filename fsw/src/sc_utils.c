@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -42,6 +41,32 @@
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                 */
+/* Look up the time accessor corresponding to the chosen reference */
+/*                                                                 */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef)
+{
+    static const SC_TimeAccessor_t TIMEREF_LOOKUP[] = { [SC_TimeRef_USE_CFE_TIME] = { CFE_TIME_GetTime },
+                                                        [SC_TimeRef_USE_TAI]      = { CFE_TIME_GetTAI },
+                                                        [SC_TimeRef_USE_UTC]      = { CFE_TIME_GetUTC } };
+
+    SC_TimeAccessor_t Result = { NULL };
+
+    if (TimeRef < (sizeof(TIMEREF_LOOKUP) / sizeof(TIMEREF_LOOKUP[0])))
+    {
+        Result = TIMEREF_LOOKUP[TimeRef];
+    }
+
+    if (Result.GetTime == NULL)
+    {
+        Result.GetTime = CFE_TIME_GetTime;
+    }
+
+    return Result;
+}
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                 */
 /* Get the Current time from CFE TIME                              */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -49,15 +74,8 @@ void SC_GetCurrentTime(void)
 {
     CFE_TIME_SysTime_t TempTime;
 
-/* Use SC defined time */
-#if (SC_TIME_TO_USE == SC_USE_UTC)
-    TempTime = CFE_TIME_GetUTC();
-#elif (SC_TIME_TO_USE == SC_USE_TAI)
-    TempTime = CFE_TIME_GetTAI();
-#else
-    /* Use cFE configured time */
-    TempTime = CFE_TIME_GetTime();
-#endif
+    /* Use SC defined time */
+    TempTime = SC_AppData.TimeRef.GetTime();
 
     /* We don't care about subseconds */
     SC_AppData.CurrentTime = TempTime.Seconds;
@@ -88,7 +106,7 @@ SC_AbsTimeTag_t SC_GetAtsEntryTime(SC_AtsEntryHeader_t *Entry)
 /* Compute Absolute time from relative time                       */
 /*                                                                 */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-SC_AbsTimeTag_t SC_ComputeAbsTime(SC_RelTimeTag_t RelTime)
+SC_AbsTimeTag_t SC_ComputeAbsTime(uint32 RelTime)
 {
     CFE_TIME_SysTime_t AbsoluteTimeWSubs;
     CFE_TIME_SysTime_t RelTimeWSubs;
@@ -104,10 +122,20 @@ SC_AbsTimeTag_t SC_ComputeAbsTime(SC_RelTimeTag_t RelTime)
     /*
      ** add the relative time the current time
      */
-    ResultTimeWSubs = CFE_TIME_Add(AbsoluteTimeWSubs, RelTimeWSubs);
+    ResultTimeWSubs         = CFE_TIME_Add(AbsoluteTimeWSubs, RelTimeWSubs);
 
     /* We don't need subseconds */
-    return (ResultTimeWSubs.Seconds);
+    return ResultTimeWSubs.Seconds;
+}
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                 */
+/* Compute absolute wakeup count from relative wakeup count        */
+/*                                                                 */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+uint32 SC_ComputeAbsWakeup(uint32 RelWakeup)
+{
+    return SC_AppData.CurrentWakeupCount + RelWakeup;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -142,42 +170,15 @@ bool SC_CompareAbsTime(SC_AbsTimeTag_t AbsTime1, SC_AbsTimeTag_t AbsTime2)
     return Status;
 }
 
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                 */
-/* SC Verify the length of the command                             */
-/*                                                                 */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-bool SC_VerifyCmdLength(const CFE_MSG_Message_t *Msg, size_t ExpectedLength)
+SC_AtsIndex_t SC_ToggleAtsIndex(void)
 {
-    CFE_SB_MsgId_t    MessageID    = CFE_SB_INVALID_MSG_ID;
-    CFE_MSG_FcnCode_t CommandCode  = 0;
-    bool              Result       = true;
-    size_t            ActualLength = 0;
+    SC_AtsIndex_t CurrAtsIndex = SC_AtsNumToIndex(SC_OperData.AtsCtrlBlckAddr->CurrAtsNum);
 
-    CFE_MSG_GetSize(Msg, &ActualLength);
-
-    /* Verify the command packet length */
-    if (ExpectedLength != ActualLength)
+    SC_IDX_INCREMENT(CurrAtsIndex);
+    if (!SC_AtsIndexIsValid(CurrAtsIndex))
     {
-        CFE_MSG_GetMsgId(Msg, &MessageID);
-        CFE_MSG_GetFcnCode(Msg, &CommandCode);
-
-        CFE_EVS_SendEvent(SC_LEN_ERR_EID, CFE_EVS_EventType_ERROR,
-                          "Invalid msg length: ID = 0x%08lX, CC = %d, Len = %d, Expected = %d",
-                          (unsigned long)CFE_SB_MsgIdToValue(MessageID), CommandCode, (int)ActualLength,
-                          (int)ExpectedLength);
-        Result = false;
-        if (CFE_SB_MsgIdToValue(MessageID) == SC_CMD_MID)
-        {
-            SC_OperData.HkPacket.CmdErrCtr++;
-        }
+        CurrAtsIndex = SC_ATS_IDX_C(0);
     }
-    return (Result);
-}
 
-uint16 SC_ToggleAtsIndex(void)
-{
-    uint16 CurrAtsIndex = SC_ATS_NUM_TO_INDEX(SC_OperData.AtsCtrlBlckAddr->AtsNumber);
-
-    return (1 - CurrAtsIndex);
+    return CurrAtsIndex;
 }

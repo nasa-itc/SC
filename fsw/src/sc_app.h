@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -29,10 +28,23 @@
  *************************************************************************/
 
 #include "cfe.h"
+#include "sc_index_types.h"
 #include "sc_platform_cfg.h"
-#include "sc_tbldefs.h"
-#include "sc_msgdefs.h"
 #include "sc_msg.h"
+#include "sc_tbl.h"
+
+/**
+ * SC time accessor object
+ *
+ * Wrapper structure containing a method to get
+ * the current reference time.  This reference is
+ * used for evaluationg all time references in ATSs
+ * and RTSs.
+ */
+typedef struct SC_TimeAccessor
+{
+    CFE_TIME_SysTime_t (*GetTime)(void);
+} SC_TimeAccessor_t;
 
 /**
  * \brief Wakeup for SC
@@ -174,7 +186,7 @@ void SC_LoadDefaultTables(void);
  *  \par Assumptions, External Events, and Notes:
  *        None
  *
- *  \sa #SC_TableManageCmd
+ *  \sa #SC_ManageTableCmd
  */
 void SC_RegisterManageCmds(void);
 
@@ -206,21 +218,21 @@ void SC_RegisterManageCmds(void);
 
 #define SC_DUP_TEST_UNUSED -1 /**< \brief Unused marking for duplicate test */
 
-#define SC_INVALID_CMD_NUMBER 0xFFFF /**< \brief Invalid command number */
+#define SC_INVALID_CMD_NUMBER ((SC_CommandNum_t) { 0 }) /**< \brief Invalid command number */
 
 #define SC_ROUND_UP_BYTES 3 /**< \brief Round up to word length (in bytes) */
 
 #define SC_BYTES_IN_ATS_APPEND_ENTRY 2 /**< \brief Bytes in an ATS append table entry */
 
-#define SC_ATS_CMD_NUM_TO_INDEX(num)   ((num)-1)     /**< \brief Convert ATS command number to index */
-#define SC_ATS_CMD_INDEX_TO_NUM(index) ((index) + 1) /**< \brief Convert ATS command index to number */
-#define SC_ATS_NUM_TO_INDEX(num)       ((num)-1)     /**< \brief Convert ATS table number to index */
-#define SC_ATS_INDEX_TO_NUM(index)     ((index) + 1) /**< \brief Convert ATS table index to number */
-#define SC_ATS_ID_TO_INDEX(id)         ((id)-1)      /**< \brief Convert ATS ID to index */
-#define SC_RTS_NUM_TO_INDEX(num)       ((num)-1)     /**< \brief Convert RTS table number to index */
-#define SC_RTS_INDEX_TO_NUM(index)     ((index) + 1) /**< \brief Convert RTS table index to number */
-#define SC_RTS_ID_TO_INDEX(id)         ((id)-1)      /**< \brief Convert RTS ID to index */
-#define SC_RTS_INDEX_TO_ID(index)      ((index) + 1) /**< \brief Convert RTS table index to ID */
+/**
+ * @brief Entry definition for the command status table
+ *
+ * This table stores the status of commands executed in an ATS
+ */
+typedef struct SC_AtsCmdStatusEntry
+{
+    SC_Status_Enum_t Status;
+} SC_AtsCmdStatusEntry_t;
 
 /**
  *  \brief SC Operational Data Structure
@@ -233,13 +245,13 @@ typedef struct
     CFE_SB_PipeId_t CmdPipe; /**< \brief Command pipe ID */
 
     CFE_TBL_Handle_t AtsTblHandle[SC_NUMBER_OF_ATS]; /**< \brief Table handles for all ATS tables    */
-    uint32 *         AtsTblAddr[SC_NUMBER_OF_ATS];   /**< \brief Table Addresses for all ATS tables  */
+    uint32          *AtsTblAddr[SC_NUMBER_OF_ATS];   /**< \brief Table Addresses for all ATS tables  */
 
     CFE_TBL_Handle_t AppendTblHandle; /**< \brief Table handle for Append ATS table   */
-    uint32 *         AppendTblAddr;   /**< \brief Table Address for Append ATS table  */
+    uint32          *AppendTblAddr;   /**< \brief Table Address for Append ATS table  */
 
     CFE_TBL_Handle_t RtsTblHandle[SC_NUMBER_OF_RTS]; /**< \brief Table handles for all RTS tables    */
-    uint32 *         RtsTblAddr[SC_NUMBER_OF_RTS];   /**< \brief Table addresses for all RTS tables  */
+    uint32          *RtsTblAddr[SC_NUMBER_OF_RTS];   /**< \brief Table addresses for all RTS tables  */
 
     CFE_TBL_Handle_t   AtsInfoHandle;  /**< \brief Table handle the for ATS Info Table */
     SC_AtsInfoTable_t *AtsInfoTblAddr; /**< \brief Table address for the ATS Info Table*/
@@ -253,15 +265,35 @@ typedef struct
     CFE_TBL_Handle_t      AtsCtrlBlckHandle; /**< \brief Table handle for the ATP ctrl block */
     SC_AtpControlBlock_t *AtsCtrlBlckAddr;   /**< \brief Table address for the ATP ctrl block*/
 
-    CFE_TBL_Handle_t AtsCmdStatusHandle[SC_NUMBER_OF_ATS];  /**< \brief ATS Cmd Status table handle     */
-    uint32 *         AtsCmdStatusTblAddr[SC_NUMBER_OF_ATS]; /**< \brief ATS Cmd Status table address    */
+    CFE_TBL_Handle_t        AtsCmdStatusHandle[SC_NUMBER_OF_ATS];  /**< \brief ATS Cmd Status table handle     */
+    SC_AtsCmdStatusEntry_t *AtsCmdStatusTblAddr[SC_NUMBER_OF_ATS]; /**< \brief ATS Cmd Status table address    */
 
     int32 AtsDupTestArray[SC_MAX_ATS_CMDS]; /**< \brief ATS test for duplicate cmd numbers  */
 
-    uint16 NumCmdsSec; /**< \brief the num of cmds that have gone out in a one second period */
+    uint16 NumCmdsWakeup; /**< \brief the num of cmds that have gone out in this wakeup cycle */
 
     SC_HkTlm_t HkPacket; /**< \brief SC Housekeeping structure */
 } SC_OperData_t;
+
+/**
+ * @brief Entry definition for the command entry offset table
+ *
+ * This table stores the offset of commands within in an ATS
+ */
+typedef struct SC_AtsCmdEntryOffsetRecord
+{
+    SC_EntryOffset_t Offset;
+} SC_AtsCmdEntryOffsetRecord_t;
+
+/**
+ * @brief Entry definition for the command number table
+ *
+ * This table maps the sequence numbers to command numbers in an ATS
+ */
+typedef struct SC_AtsCmdNumRecord
+{
+    SC_CommandNum_t CmdNum;
+} SC_AtsCmdNumRecord_t;
 
 /**
  *  \brief SC Application Data Structure
@@ -269,23 +301,26 @@ typedef struct
  */
 typedef struct
 {
-    uint16 AtsTimeIndexBuffer[SC_NUMBER_OF_ATS][SC_MAX_ATS_CMDS];
+    SC_AtsCmdNumRecord_t AtsTimeIndexBuffer[SC_NUMBER_OF_ATS][SC_MAX_ATS_CMDS];
     /**< \brief  This table is used to keep a time ordered listing
          of ATS command indexes (0 based). The first entry
          in this table holds the command index of the command that will execute
          first, the second entry has the index of the 2nd cmd, etc.. */
 
-    int32 AtsCmdIndexBuffer[SC_NUMBER_OF_ATS][SC_MAX_ATS_CMDS];
+    SC_AtsCmdEntryOffsetRecord_t AtsCmdIndexBuffer[SC_NUMBER_OF_ATS][SC_MAX_ATS_CMDS];
     /**< \brief  This table is used to keep a list of ATS table command offsets.
          These offsets correspond to the addresses of ATS commands located in the ATS table.
          The index used is the ATS command index with values from 0 to SC_MAX_ATS_CMDS-1 */
 
-    uint8           NextProcNumber;  /**< \brief the next command processor number */
-    SC_AbsTimeTag_t NextCmdTime[2];  /**< \brief The overall next command time  0 - ATP, 1- RTP*/
-    SC_AbsTimeTag_t CurrentTime;     /**< \brief this is the current time for SC */
-    uint16          Unused;          /**< \brief Unused */
-    uint16          AutoStartRTS;    /**< \brief Start selected auto-exec RTS after init */
-    uint16          AppendWordCount; /**< \brief Size of cmd entries in current Append ATS table */
+    SC_TimeAccessor_t TimeRef; /**< \brief Configured time reference */
+
+    bool EnableHeaderUpdate; /**< \brief whether to update headers in outgoing messages */
+
+    uint32 NextCmdTime[2]; /**< \brief The overall next command time for ATP (0) and command wakeup count for RTP (1) */
+    SC_AbsTimeTag_t CurrentTime;        /**< \brief this is the current time for SC */
+    uint32          CurrentWakeupCount; /**< \brief this is the current wakeup count for SC */
+    SC_RtsNum_t     AutoStartRTS;       /**< \brief Start selected auto-exec RTS after init */
+    uint16          AppendWordCount;    /**< \brief Size of cmd entries in current Append ATS table */
 } SC_AppData_t;
 
 /************************************************************************
@@ -293,5 +328,93 @@ typedef struct
  ************************************************************************/
 extern SC_AppData_t  SC_AppData;
 extern SC_OperData_t SC_OperData;
+
+/**
+ * @brief Locates the Info object associated with the given RTS index
+ *
+ * @param RtsIndex The RTS index
+ * @returns The info object for the given RTS
+ */
+static inline SC_RtsInfoEntry_t *SC_GetRtsInfoObject(SC_RtsIndex_t RtsIndex)
+{
+    return &SC_OperData.RtsInfoTblAddr[SC_IDX_AS_UINT(RtsIndex)];
+}
+
+/**
+ * @brief Locates the Info object associated with the given ATS index
+ *
+ * @param AtsIndex The ATS index
+ * @returns The info object for the given ATS
+ */
+static inline SC_AtsInfoTable_t *SC_GetAtsInfoObject(SC_AtsIndex_t AtsIndex)
+{
+    return &SC_OperData.AtsInfoTblAddr[SC_IDX_AS_UINT(AtsIndex)];
+}
+
+/**
+ * @brief Locates a specific entry within an RTS
+ *
+ * The entry is specified via its offset (in words) from the start of the RTS
+ *
+ * @param RtsIndex The RTS index
+ * @param EntryOffset The offset from the start of the RTS, in words
+ * @returns Pointer to the entry within the RTS
+ */
+static inline SC_RtsEntry_t *SC_GetRtsEntryAtOffset(SC_RtsIndex_t RtsIndex, SC_EntryOffset_t EntryOffset)
+{
+    return (SC_RtsEntry_t *)&SC_OperData.RtsTblAddr[SC_IDX_AS_UINT(RtsIndex)][SC_IDX_AS_UINT(EntryOffset)];
+}
+
+/**
+ * @brief Locates a specific entry within an ATS
+ *
+ * The entry is specified via its offset (in words) from the start of the ATS
+ *
+ * @param AtsIndex The ATS index
+ * @param EntryOffset The offset from the start of the ATS, in words
+ * @returns Pointer to the entry within the ATS
+ */
+static inline SC_AtsEntry_t *SC_GetAtsEntryAtOffset(SC_AtsIndex_t AtsIndex, SC_EntryOffset_t EntryOffset)
+{
+    return (SC_AtsEntry_t *)&SC_OperData.AtsTblAddr[SC_IDX_AS_UINT(AtsIndex)][SC_IDX_AS_UINT(EntryOffset)];
+}
+
+/**
+ * @brief Locates the record that maps the command index to an ATS entry offset
+ *
+ * @param AtsIndex The ATS index
+ * @param CommandIndex The command index
+ * @returns Pointer to the SC_AtsCmdEntryOffsetRecord_t object
+ */
+static inline SC_AtsCmdEntryOffsetRecord_t *SC_GetAtsEntryOffsetForCmd(SC_AtsIndex_t     AtsIndex,
+                                                                       SC_CommandIndex_t CommandIndex)
+{
+    return &SC_AppData.AtsCmdIndexBuffer[SC_IDX_AS_UINT(AtsIndex)][SC_IDX_AS_UINT(CommandIndex)];
+}
+
+/**
+ * @brief Locates the record that maps the sequence index to an ATS command number
+ *
+ * @param AtsIndex The ATS index
+ * @param SeqIndex The sequence index
+ * @returns Pointer to the SC_AtsCmdNumRecord_t object
+ */
+static inline SC_AtsCmdNumRecord_t *SC_GetAtsCommandNumAtSeq(SC_AtsIndex_t AtsIndex, SC_SeqIndex_t SeqIndex)
+{
+    return &SC_AppData.AtsTimeIndexBuffer[SC_IDX_AS_UINT(AtsIndex)][SC_IDX_AS_UINT(SeqIndex)];
+}
+
+/**
+ * @brief Locates the record that holds the status of an ATS command
+ *
+ * @param AtsIndex The ATS index
+ * @param CommandIndex The command index
+ * @returns Pointer to the SC_AtsCmdStatusEntry_t object
+ */
+static inline SC_AtsCmdStatusEntry_t *SC_GetAtsStatusEntryForCommand(SC_AtsIndex_t     AtsIndex,
+                                                                     SC_CommandIndex_t CommandIndex)
+{
+    return &SC_OperData.AtsCmdStatusTblAddr[SC_IDX_AS_UINT(AtsIndex)][SC_IDX_AS_UINT(CommandIndex)];
+}
 
 #endif

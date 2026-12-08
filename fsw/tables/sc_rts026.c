@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -19,7 +18,7 @@
 
 /**
  * @file
- *   CFS Stored Command (SC) sample RTS table 8
+ *   CFS Stored Command (SC) sample RTS table 26
  *
  * The following source code demonstrates how to create a sample
  * Stored Command RTS table using the software defined command structures.
@@ -29,9 +28,9 @@
  * This source file creates a sample RTS table that contains only
  * the following commands that are scheduled as follows:
  *
- * SC NOOP command, execution time relative to start of RTS = 0
- * SC NOOP command, execution time relative to prev cmd = 5
- * SC NOOP command, execution time relative to prev cmd = 5
+ * SC NOOP command, execution wakeup count relative to start of RTS = 0
+ * SC NOOP command, execution wakeup count relative to prev cmd = 5
+ * SC NOOP command, execution wakeup count relative to prev cmd = 5
  */
 
 #include "cfe.h"
@@ -45,18 +44,18 @@
 
 /* Checksum for each sample command */
 #ifndef SC_NOOP_CKSUM
-#define SC_NOOP_CKSUM (0x8F)
+#define SC_NOOP_CKSUM (0x3E ^ ((SC_CMD_MID & 0xFF00) >> 8u) ^ ((SC_CMD_MID & 0x00FF)))
 #endif
 
 /* Custom table structure, modify as needed to add desired commands */
 typedef struct
 {
     SC_RtsEntryHeader_t hdr1;
-    SC_NoArgsCmd_t      cmd1;
+    SC_NoopCmd_t        cmd1;
     SC_RtsEntryHeader_t hdr2;
-    SC_NoArgsCmd_t      cmd2;
+    SC_NoopCmd_t        cmd2;
     SC_RtsEntryHeader_t hdr3;
-    SC_NoArgsCmd_t      cmd3;
+    SC_NoopCmd_t        cmd3;
 } SC_RtsStruct026_t;
 
 /* Define the union to size the table correctly */
@@ -69,21 +68,19 @@ typedef union
 /* Helper macro to get size of structure elements */
 #define SC_MEMBER_SIZE(member) (sizeof(((SC_RtsStruct026_t *)0)->member))
 
-/* Used designated intializers to be verbose, modify as needed/desired */
-SC_RtsTable026_t SC_Rts026 = {   
-.rts = {
+/* Used designated initializers to be verbose, modify as needed/desired */
+SC_RtsTable026_t SC_Rts026 = {
     /* 1 */
-    .hdr1.TimeTag   = 0,
-    .cmd1.CmdHeader = CFE_MSG_CMD_HDR_INIT(SC_CMD_MID, SC_MEMBER_SIZE(cmd1), SC_NOOP_CC, SC_NOOP_CKSUM),
+    .rts.hdr1.WakeupCount = 0,
+    .rts.cmd1             = { CFE_MSG_CMD_HDR_INIT(SC_CMD_MID, SC_MEMBER_SIZE(cmd1), SC_NOOP_CC, SC_NOOP_CKSUM) },
 
     /* 2 */
-    .hdr2.TimeTag   = 5,
-    .cmd2.CmdHeader = CFE_MSG_CMD_HDR_INIT(SC_CMD_MID, SC_MEMBER_SIZE(cmd2), SC_NOOP_CC, SC_NOOP_CKSUM),
+    .rts.hdr2.WakeupCount = 5,
+    .rts.cmd2             = { CFE_MSG_CMD_HDR_INIT(SC_CMD_MID, SC_MEMBER_SIZE(cmd2), SC_NOOP_CC, SC_NOOP_CKSUM) },
 
     /* 3 */
-    .hdr3.TimeTag   = 5,
-    .cmd3.CmdHeader = CFE_MSG_CMD_HDR_INIT(SC_CMD_MID, SC_MEMBER_SIZE(cmd3), SC_NOOP_CC, SC_NOOP_CKSUM),
-    }
+    .rts.hdr3.WakeupCount = 5,
+    .rts.cmd3             = { CFE_MSG_CMD_HDR_INIT(SC_CMD_MID, SC_MEMBER_SIZE(cmd3), SC_NOOP_CC, SC_NOOP_CKSUM) }
 };
 
 /* Macro for table structure */

@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -21,7 +20,6 @@
  * Includes
  */
 
-#include "sc_rts.h"
 #include "sc_app.h"
 #include "sc_cmds.h"
 #include "sc_state.h"
@@ -40,9 +38,6 @@
 #include "utassert.h"
 #include "utstubs.h"
 
-/* sc_rtsrq_tests globals */
-uint8 call_count_CFE_EVS_SendEvent;
-
 /*
  * Function Definitions
  */
@@ -50,127 +45,91 @@ uint8 call_count_CFE_EVS_SendEvent;
 void SC_StartRtsCmd_Test_Nominal(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
     size_t               MsgSize;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS Number %%03d Started");
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
+    Entry              = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->WakeupCount = 0;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
-    Entry          = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[RtsIndex][0];
-    Entry->TimeTag = 0;
-
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus    = SC_LOADED;
+    RtsInfoPtr->DisabledFlag = false;
+    RtsInfoPtr->RtsStatus    = SC_Status_LOADED;
 
     /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
      * big" */
-    MsgSize = sizeof(SC_RtsCmd_t);
+    MsgSize = sizeof(UT_CmdBuf.StartRtsCmd);
 
     UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize, sizeof(MsgSize), false);
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 1, "SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 1");
+    UtAssert_True(RtsInfoPtr->RtsStatus == SC_Status_EXECUTING, "RtsInfoPtr->RtsStatus == SC_Status_EXECUTING");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdCtr, 0);
+    UtAssert_True(RtsInfoPtr->CmdErrCtr == 0, "RtsInfoPtr->CmdErrCtr == 0");
+    SC_Assert_IDX_VALUE(RtsInfoPtr->NextCommandPtr, 0);
+    UtAssert_UINT32_EQ(RtsInfoPtr->UseCtr, 1);
 
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 1, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 1");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveCtr == 1, "SC_OperData.HkPacket.RtsActiveCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveCtr == 1, "SC_OperData.HkPacket.Payload.RtsActiveCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_START_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsCmd_Test_StartRtsNoEvents(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint8                RtsIndex;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
+    SC_RtsIndex_t        RtsIndex;
     size_t               MsgSize;
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
 
-    SC_InitTables();
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS);
 
-    UT_CmdBuf.RtsCmd.RtsId = SC_NUMBER_OF_RTS;
+    RtsIndex   = SC_RtsNumToIndex(UT_CmdBuf.StartRtsCmd.Payload.RtsNum);
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    RtsIndex = UT_CmdBuf.RtsCmd.RtsId - 1;
+    Entry              = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->WakeupCount = 0;
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
-    memset(&RtsTable, 0, sizeof(RtsTable));
-
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
-
-    Entry          = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[RtsIndex][0];
-    Entry->TimeTag = 0;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus    = SC_LOADED;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr       = 0;
+    RtsInfoPtr->DisabledFlag = false;
+    RtsInfoPtr->RtsStatus    = SC_Status_LOADED;
+    RtsInfoPtr->UseCtr       = 0;
 
     /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
      * big" */
-    MsgSize = sizeof(SC_RtsCmd_t);
+    MsgSize = sizeof(UT_CmdBuf.StartRtsCmd);
 
     UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize, sizeof(MsgSize), false);
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 1, "SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 1");
+    UtAssert_True(RtsInfoPtr->RtsStatus == SC_Status_EXECUTING, "RtsInfoPtr->RtsStatus == SC_Status_EXECUTING");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdCtr, 0);
+    UtAssert_True(RtsInfoPtr->CmdErrCtr == 0, "RtsInfoPtr->CmdErrCtr == 0");
+    SC_Assert_IDX_VALUE(RtsInfoPtr->NextCommandPtr, 0);
+    UtAssert_UINT32_EQ(RtsInfoPtr->UseCtr, 1);
 
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 1, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 1");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveCtr == 1, "SC_OperData.HkPacket.RtsActiveCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveCtr == 1, "SC_OperData.HkPacket.Payload.RtsActiveCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     /* Handle if SC_LAST_RTS_WITH_EVENTS is the same as SC_NUM_OF_RTS */
-    if (UT_CmdBuf.RtsCmd.RtsId > SC_LAST_RTS_WITH_EVENTS)
+    if (!SC_RtsNumHasEvent(UT_CmdBuf.DisableRtsCmd.Payload.RtsNum))
     {
         UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_DBG_EID);
-        UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_DEBUG);
     }
     else
     {
         UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_RTS_START_INF_EID);
-        UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
     }
 
     UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
@@ -179,2078 +138,1083 @@ void SC_StartRtsCmd_Test_StartRtsNoEvents(void)
 void SC_StartRtsCmd_Test_InvalidCommandLength1(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
     size_t               MsgSize;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS %%03d Rejected: Invld Len Field for 1st Cmd in Sequence. Invld Cmd Length = %%d");
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
+    Entry              = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->WakeupCount = 0;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
-    Entry          = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[RtsIndex][0];
-    Entry->TimeTag = 0;
-
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus    = SC_LOADED;
+    RtsInfoPtr->DisabledFlag = false;
+    RtsInfoPtr->RtsStatus    = SC_Status_LOADED;
 
     /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
      * big" */
     MsgSize = 0;
 
     UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize, sizeof(MsgSize), false);
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_INVLD_LEN_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsCmd_Test_InvalidCommandLength2(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
     size_t               MsgSize;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS %%03d Rejected: Invld Len Field for 1st Cmd in Sequence. Invld Cmd Length = %%d");
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
+    Entry              = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->WakeupCount = 0;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
-    Entry          = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[RtsIndex][0];
-    Entry->TimeTag = 0;
-
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus    = SC_LOADED;
+    RtsInfoPtr->DisabledFlag = false;
+    RtsInfoPtr->RtsStatus    = SC_Status_LOADED;
 
     /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
      * big" */
     MsgSize = SC_PACKET_MAX_SIZE + 1;
 
     UT_SetDataBuffer(UT_KEY(CFE_MSG_GetSize), &MsgSize, sizeof(MsgSize), false);
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_INVLD_LEN_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsCmd_Test_RtsNotLoadedOrInUse(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS %%03d Rejected: RTS Not Loaded or In Use, Status: %%d");
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
+    Entry              = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->WakeupCount = 0;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
-    Entry          = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[RtsIndex][0];
-    Entry->TimeTag = 0;
-
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus    = SC_IDLE;
-
-    /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
-     * big" */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    RtsInfoPtr->DisabledFlag = false;
+    RtsInfoPtr->RtsStatus    = SC_Status_IDLE;
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_NOT_LDED_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsCmd_Test_RtsDisabled(void)
 {
     SC_RtsEntryHeader_t *Entry;
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS %%03d Rejected: RTS Disabled");
+    SC_RtsIndex_t        RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t   *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
+    Entry              = (SC_RtsEntryHeader_t *)SC_GetRtsEntryAtOffset(RtsIndex, SC_ENTRY_OFFSET_FIRST);
+    Entry->WakeupCount = 0;
 
-    Entry          = (SC_RtsEntryHeader_t *)&SC_OperData.RtsTblAddr[RtsIndex][0];
-    Entry->TimeTag = 0;
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = true;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus    = SC_LOADED;
-
-    /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
-     * big" */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    RtsInfoPtr->DisabledFlag = true;
+    RtsInfoPtr->RtsStatus    = SC_Status_LOADED;
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_DISABLED_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
-void SC_StartRtsCmd_Test_InvalidRtsId(void)
+void SC_StartRtsCmd_Test_InvalidRtsNum(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS %%03d Rejected: Invalid RTS ID");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
-     * big" */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_INVALID_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
-void SC_StartRtsCmd_Test_InvalidRtsIdZero(void)
+void SC_StartRtsCmd_Test_InvalidRtsNumZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS %%03d Rejected: Invalid RTS ID");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = 0;
-
-    /* Set message size in order to satisfy if-statement after comment "Make sure the command is big enough, but not too
-     * big" */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsCmd(&UT_CmdBuf.StartRtsCmd));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTS_CMD_INVALID_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_StartRtsCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_StartRtsCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveErrCtr == 1, "SC_OperData.HkPacket.RtsActiveErrCtr == 1");
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_Nominal(void)
 {
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
-    memset(&RtsTable, 0, sizeof(RtsTable));
+    RtsInfoPtr->RtsStatus = SC_Status_LOADED;
+    RtsInfoPtr->UseCtr    = 0;
 
-    SC_OperData.RtsTblAddr[RtsIndex]               = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr                    = &RtsCtrlBlck;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus = SC_LOADED;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr    = 0;
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RtsIndexToNum(RtsIndex);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RtsIndexToNum(RtsIndex);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 1, "SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 1");
+    UtAssert_True(RtsInfoPtr->RtsStatus == SC_Status_EXECUTING, "RtsInfoPtr->RtsStatus == SC_Status_EXECUTING");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdCtr, 0);
+    UtAssert_True(RtsInfoPtr->CmdErrCtr == 0, "RtsInfoPtr->CmdErrCtr == 0");
+    SC_Assert_IDX_VALUE(RtsInfoPtr->NextCommandPtr, 0);
+    UtAssert_UINT32_EQ(RtsInfoPtr->UseCtr, 1);
 
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 1, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 1");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveCtr == 1, "SC_OperData.HkPacket.RtsActiveCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveCtr == 1, "SC_OperData.HkPacket.Payload.RtsActiveCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_StartRtsGroupError(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS * 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_StartRtsGrpCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_FirstRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS + 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_FirstRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 0;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(0);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_LastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS + 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_LastRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 0;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_FirstLastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Start RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(2);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StartRtsGrpCmd_Test_DisabledFlag(void)
 {
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
-    int32                strCmpResult;
-    char                 ExpectedEventString[2][CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString[0], CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS group error: rejected RTS ID %%03d, RTS Disabled");
-    snprintf(ExpectedEventString[1], CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
-    memset(&RtsTable, 0, sizeof(RtsTable));
+    RtsInfoPtr->DisabledFlag   = true;
+    RtsInfoPtr->RtsStatus      = SC_Status_EXECUTING;
+    RtsInfoPtr->UseCtr         = 0;
+    RtsInfoPtr->CmdCtr         = 0;
+    RtsInfoPtr->NextCommandPtr = SC_ENTRY_OFFSET_FIRST;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag   = true;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus      = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr         = 0;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr         = 0;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr = 0;
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 0");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdCtr, 0);
+    UtAssert_True(RtsInfoPtr->CmdErrCtr == 0, "RtsInfoPtr->CmdErrCtr == 0");
+    SC_Assert_IDX_VALUE(RtsInfoPtr->NextCommandPtr, 0);
+    UtAssert_UINT32_EQ(RtsInfoPtr->UseCtr, 0);
 
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveCtr == 0, "SC_OperData.HkPacket.RtsActiveCtr == 0");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveErrCtr == 1, "SC_OperData.HkPacket.RtsActiveErrCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveCtr == 0, "SC_OperData.HkPacket.Payload.RtsActiveCtr == 0");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveErrCtr == 1,
+                  "SC_OperData.HkPacket.Payload.RtsActiveErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_DISABLED_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult =
-        strncmp(ExpectedEventString[0], context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[1].EventID, SC_STARTRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[1].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult =
-        strncmp(ExpectedEventString[1], context_CFE_EVS_SendEvent[1].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[1].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 2, "CFE_EVS_SendEvent was called %u time(s), expected 2",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 2);
 }
 
 void SC_StartRtsGrpCmd_Test_RtsStatus(void)
 {
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
-    int32                strCmpResult;
-    char                 ExpectedEventString[2][CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString[0], CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS group error: rejected RTS ID %%03d, RTS Not Loaded or In Use, Status: %%d");
-    snprintf(ExpectedEventString[1], CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Start RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
-    memset(&RtsTable, 0, sizeof(RtsTable));
+    RtsInfoPtr->RtsStatus      = SC_Status_EXECUTING;
+    RtsInfoPtr->UseCtr         = 0;
+    RtsInfoPtr->CmdCtr         = 0;
+    RtsInfoPtr->NextCommandPtr = SC_ENTRY_OFFSET_FIRST;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus      = SC_EXECUTING;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr         = 0;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr         = 0;
-    SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr = 0;
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StartRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StartRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StartRtsGrpCmd(&UT_CmdBuf.StartRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_EXECUTING");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].CmdErrCtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandPtr == 0");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 0, "SC_OperData.RtsInfoTblAddr[RtsIndex].UseCtr == 0");
+    UtAssert_True(RtsInfoPtr->RtsStatus == SC_Status_EXECUTING, "RtsInfoPtr->RtsStatus == SC_Status_EXECUTING");
+    UtAssert_UINT32_EQ(RtsInfoPtr->CmdCtr, 0);
+    UtAssert_True(RtsInfoPtr->CmdErrCtr == 0, "RtsInfoPtr->CmdErrCtr == 0");
+    SC_Assert_IDX_VALUE(RtsInfoPtr->NextCommandPtr, 0);
+    UtAssert_UINT32_EQ(RtsInfoPtr->UseCtr, 0);
 
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveCtr == 0, "SC_OperData.HkPacket.RtsActiveCtr == 0");
-    UtAssert_True(SC_OperData.HkPacket.RtsActiveErrCtr == 1, "SC_OperData.HkPacket.RtsActiveErrCtr == 1");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveCtr == 0, "SC_OperData.HkPacket.Payload.RtsActiveCtr == 0");
+    UtAssert_True(SC_OperData.HkPacket.Payload.RtsActiveErrCtr == 1,
+                  "SC_OperData.HkPacket.Payload.RtsActiveErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STARTRTSGRP_CMD_NOT_LDED_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult =
-        strncmp(ExpectedEventString[0], context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[1].EventID, SC_STARTRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[1].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult =
-        strncmp(ExpectedEventString[1], context_CFE_EVS_SendEvent[1].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[1].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 2, "CFE_EVS_SendEvent was called %u time(s), expected 2",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 2);
 }
 
 void SC_StopRtsCmd_Test_Nominal(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS %%03d Aborted");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StopRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsCmd(&UT_CmdBuf.StopRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTS_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsCmd_Test_InvalidRts(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS %%03d rejected: Invalid RTS ID");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_StopRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsCmd(&UT_CmdBuf.StopRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTS_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_StopRtsCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_StopRtsCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_Nominal(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Stop RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_Error(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS * 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_StopRtsGrpCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_NotExecuting(void)
 {
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
-    int32                strCmpResult;
-    char                 ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Stop RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    memset(&RtsTable, 0, sizeof(RtsTable));
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    SC_InitTables();
+    RtsInfoPtr->RtsStatus = SC_Status_EXECUTING;
 
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus = SC_EXECUTING;
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_FirstRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS + 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_FirstRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 0;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(0);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_LastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS + 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_LastRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 0;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_StopRtsGrpCmd_Test_FirstLastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Stop RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(2);
+    UT_CmdBuf.StopRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_StopRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_StopRtsGrpCmd(&UT_CmdBuf.StopRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_STOPRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsCmd_Test_Nominal(void)
 {
-    uint8 RtsIndex = 0;
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Disabled RTS %%03d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
     /* Execute the function being tested */
-    SC_DisableRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsCmd(&UT_CmdBuf.DisableRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(RtsInfoPtr->DisabledFlag == true, "RtsInfoPtr->DisabledFlag == true");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISABLE_RTS_DEB_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_DEBUG);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISABLE_RTS_INF_EID);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsCmd_Test_InvalidRtsID(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Disable RTS %%03d Rejected: Invalid RTS ID");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_DisableRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsCmd(&UT_CmdBuf.DisableRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTS_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_DisableRtsCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_DisableRtsCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_Nominal(void)
 {
-    uint8 RtsIndex = 0; /* RtsId - 1 */
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RtsIndexToNum(RtsIndex);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RtsIndexToNum(RtsIndex);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(RtsInfoPtr->DisabledFlag == true, "RtsInfoPtr->DisabledFlag == true");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_Error(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS * 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_DisableRtsGrpCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_FirstRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS + 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_FirstRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 0;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(0);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_LastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS + 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_LastRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 0;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_FirstLastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(2);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_DisableRtsGrpCmd_Test_DisabledFlag(void)
 {
-    uint8 RtsIndex = 0; /* RtsId - 1 */
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Disable RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0); /* RtsNum - 1 */
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = true;
+    RtsInfoPtr->DisabledFlag = true;
 
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.FirstRtsNum = SC_RtsIndexToNum(RtsIndex);
+    UT_CmdBuf.DisableRtsGrpCmd.Payload.LastRtsNum  = SC_RtsIndexToNum(RtsIndex);
 
     /* Execute the function being tested */
-    SC_DisableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_DisableRtsGrpCmd(&UT_CmdBuf.DisableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == true");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(RtsInfoPtr->DisabledFlag == true, "RtsInfoPtr->DisabledFlag == true");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_DISRTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsCmd_Test_Nominal(void)
 {
-    uint8 RtsIndex = 0;
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Enabled RTS %%03d");
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    UT_CmdBuf.RtsCmd.RtsId = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsCmd.Payload.RtsNum = SC_RtsIndexToNum(RtsIndex);
 
     /* Execute the function being tested */
-    SC_EnableRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsCmd(&UT_CmdBuf.EnableRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(RtsInfoPtr->DisabledFlag == false, "RtsInfoPtr->DisabledFlag == false");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENABLE_RTS_DEB_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_DEBUG);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENABLE_RTS_INF_EID);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsCmd_Test_InvalidRtsID(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Enable RTS %%03d Rejected: Invalid RTS ID");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_EnableRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsCmd(&UT_CmdBuf.EnableRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTS_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsCmd_Test_InvalidRtsIDZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "Enable RTS %%03d Rejected: Invalid RTS ID");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsCmd.RtsId = 0;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsCmd.Payload.RtsNum = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_EnableRtsCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsCmd(&UT_CmdBuf.EnableRtsCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTS_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_EnableRtsCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_EnableRtsCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_Nominal(void)
 {
-    uint8 RtsIndex = 0; /* RtsId - 1 */
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0); /* RtsNum - 1 */
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RtsIndexToNum(RtsIndex);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RtsIndexToNum(RtsIndex);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(RtsInfoPtr->DisabledFlag == false, "RtsInfoPtr->DisabledFlag == false");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_Error(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS * 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS * 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS * 2);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
-}
-
-void SC_EnableRtsGrpCmd_Test_NoVerifyLength(void)
-{
-    /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
-
-    /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_FirstRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = SC_NUMBER_OF_RTS + 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_FirstRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 0;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(0);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_LastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = SC_NUMBER_OF_RTS + 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_LastRtsIndexZero(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 0;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(1);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_FirstLastRtsIndex(void)
 {
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group error: FirstID=%%d, LastID=%%d");
-
-    SC_InitTables();
-
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId = 2;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId  = 1;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RTS_NUM_C(2);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.HkPacket.CmdErrCtr == 1, "SC_OperData.HkPacket.CmdErrCtr == 1");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdErrCtr == 1, "SC_OperData.HkPacket.Payload.CmdErrCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_EnableRtsGrpCmd_Test_DisabledFlag(void)
 {
-    uint8 RtsIndex = 0; /* RtsId - 1 */
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH,
-             "Enable RTS group: FirstID=%%d, LastID=%%d, Modified=%%d");
+    SC_RtsIndex_t      RtsIndex0 = SC_RTS_IDX_C(0);
+    SC_RtsIndex_t      RtsIndex1 = SC_RTS_IDX_C(1);
+    SC_RtsInfoEntry_t *RtsInfoPtr0;
+    SC_RtsInfoEntry_t *RtsInfoPtr1;
 
-    SC_InitTables();
+    RtsInfoPtr0 = SC_GetRtsInfoObject(RtsIndex0);
+    RtsInfoPtr1 = SC_GetRtsInfoObject(RtsIndex1);
 
-    SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag = false;
-    SC_OperData.RtsInfoTblAddr[1].DisabledFlag        = true;
-    UT_CmdBuf.RtsGrpCmd.FirstRtsId                    = 1;
-    UT_CmdBuf.RtsGrpCmd.LastRtsId                     = 2;
-
-    /* Set message size so SC_VerifyCmdLength will return true, to satisfy first if-statement */
-    UT_SetDeferredRetcode(UT_KEY(SC_VerifyCmdLength), 1, true);
+    RtsInfoPtr0->DisabledFlag                     = false;
+    RtsInfoPtr1->DisabledFlag                     = true;
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.FirstRtsNum = SC_RtsIndexToNum(RtsIndex0);
+    UT_CmdBuf.EnableRtsGrpCmd.Payload.LastRtsNum  = SC_RtsIndexToNum(RtsIndex1);
 
     /* Execute the function being tested */
-    SC_EnableRtsGrpCmd(&UT_CmdBuf.Buf);
+    UtAssert_VOIDCALL(SC_EnableRtsGrpCmd(&UT_CmdBuf.EnableRtsGrpCmd));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].DisabledFlag == false");
-    UtAssert_True(SC_OperData.HkPacket.CmdCtr == 1, "SC_OperData.HkPacket.CmdCtr == 1");
+    UtAssert_True(RtsInfoPtr0->DisabledFlag == false, "RtsInfoPtr->DisabledFlag == false");
+    UtAssert_True(SC_OperData.HkPacket.Payload.CmdCtr == 1, "SC_OperData.HkPacket.Payload.CmdCtr == 1");
 
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_ENARTSGRP_CMD_INF_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_INFORMATION);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_KillRts_Test(void)
 {
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
-
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus = SC_EXECUTING;
-    SC_OperData.RtsCtrlBlckAddr->NumRtsActive      = 1;
+    RtsInfoPtr->RtsStatus                     = SC_Status_EXECUTING;
+    SC_OperData.RtsCtrlBlckAddr->NumRtsActive = 1;
 
     /* Execute the function being tested */
-    SC_KillRts(RtsIndex);
+    UtAssert_VOIDCALL(SC_KillRts(RtsIndex));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_LOADED,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_LOADED");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime == SC_MAX_TIME,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime == SC_MAX_TIME");
+    UtAssert_True(RtsInfoPtr->RtsStatus == SC_Status_LOADED, "RtsInfoPtr->RtsStatus == SC_Status_LOADED");
+    UtAssert_True(RtsInfoPtr->NextCommandTgtWakeup == SC_MAX_WAKEUP_CNT,
+                  "RtsInfoPtr->NextCommandTgtWakeup == SC_MAX_WAKEUP_CNT");
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_KillRts_Test_NoActiveRts(void)
 {
-    uint8                RtsIndex = 0;
-    uint32               RtsTable[SC_RTS_BUFF_SIZE32];
-    SC_RtpControlBlock_t RtsCtrlBlck;
+    SC_RtsIndex_t      RtsIndex = SC_RTS_IDX_C(0);
+    SC_RtsInfoEntry_t *RtsInfoPtr;
 
-    SC_InitTables();
+    RtsInfoPtr = SC_GetRtsInfoObject(RtsIndex);
 
-    memset(&RtsCtrlBlck, 0, sizeof(RtsCtrlBlck));
-
-    SC_OperData.RtsTblAddr[RtsIndex] = &RtsTable[0];
-    SC_OperData.RtsCtrlBlckAddr      = &RtsCtrlBlck;
-
-    SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus = SC_EXECUTING;
-    SC_OperData.RtsCtrlBlckAddr->NumRtsActive      = 0;
+    RtsInfoPtr->RtsStatus                     = SC_Status_EXECUTING;
+    SC_OperData.RtsCtrlBlckAddr->NumRtsActive = 0;
 
     /* Execute the function being tested */
-    SC_KillRts(RtsIndex);
+    UtAssert_VOIDCALL(SC_KillRts(RtsIndex));
 
     /* Verify results */
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_LOADED,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].RtsStatus == SC_LOADED");
-    UtAssert_True(SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime == SC_MAX_TIME,
-                  "SC_OperData.RtsInfoTblAddr[RtsIndex].NextCommandTime == SC_MAX_TIME");
+    UtAssert_True(RtsInfoPtr->RtsStatus == SC_Status_LOADED, "RtsInfoPtr->RtsStatus == SC_Status_LOADED");
+    UtAssert_True(RtsInfoPtr->NextCommandTgtWakeup == SC_MAX_WAKEUP_CNT,
+                  "RtsInfoPtr->NextCommandTgtWakeup == SC_MAX_WAKEUP_CNT");
     UtAssert_True(SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0, "SC_OperData.RtsCtrlBlckAddr->NumRtsActive == 0");
 
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_KillRts_Test_InvalidIndex(void)
 {
-    uint8 RtsIndex = SC_NUMBER_OF_RTS;
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS kill error: invalid RTS index %%d");
+    SC_RtsIndex_t RtsIndex = SC_RTS_IDX_C(SC_NUMBER_OF_RTS);
 
     /* Execute the function being tested */
-    SC_KillRts(RtsIndex);
+    UtAssert_VOIDCALL(SC_KillRts(RtsIndex));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_KILLRTS_INV_INDEX_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_AutoStartRts_Test_Nominal(void)
 {
-    uint8 RtsId = 1;
+    SC_RtsNum_t RtsNum = SC_RTS_NUM_C(1);
 
     /* Execute the function being tested */
-    SC_AutoStartRts(RtsId);
+    UtAssert_VOIDCALL(SC_AutoStartRts(RtsNum));
 
     /* Verify results */
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 0, "CFE_EVS_SendEvent was called %u time(s), expected 0",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 0);
 }
 
 void SC_AutoStartRts_Test_InvalidId(void)
 {
-    uint8 RtsId = SC_NUMBER_OF_RTS + 1;
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS autostart error: invalid RTS ID %%d");
+    SC_RtsNum_t RtsNum = SC_RTS_NUM_C(SC_NUMBER_OF_RTS + 1);
 
     /* Execute the function being tested */
-    SC_AutoStartRts(RtsId);
+    UtAssert_VOIDCALL(SC_AutoStartRts(RtsNum));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_AUTOSTART_RTS_INV_ID_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void SC_AutoStartRts_Test_InvalidIdZero(void)
 {
-    uint8 RtsId = 0;
-    int32 strCmpResult;
-    char  ExpectedEventString[CFE_MISSION_EVS_MAX_MESSAGE_LENGTH];
-
-    snprintf(ExpectedEventString, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH, "RTS autostart error: invalid RTS ID %%d");
+    SC_RtsNum_t RtsNum = SC_RTS_NUM_C(0);
 
     /* Execute the function being tested */
-    SC_AutoStartRts(RtsId);
+    UtAssert_VOIDCALL(SC_AutoStartRts(RtsNum));
 
     /* Verify results */
     UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventID, SC_AUTOSTART_RTS_INV_ID_ERR_EID);
-    UtAssert_INT32_EQ(context_CFE_EVS_SendEvent[0].EventType, CFE_EVS_EventType_ERROR);
-
-    strCmpResult = strncmp(ExpectedEventString, context_CFE_EVS_SendEvent[0].Spec, CFE_MISSION_EVS_MAX_MESSAGE_LENGTH);
-
-    UtAssert_True(strCmpResult == 0, "Event string matched expected result, '%s'", context_CFE_EVS_SendEvent[0].Spec);
-
-    call_count_CFE_EVS_SendEvent = UT_GetStubCount(UT_KEY(CFE_EVS_SendEvent));
-
-    UtAssert_True(call_count_CFE_EVS_SendEvent == 1, "CFE_EVS_SendEvent was called %u time(s), expected 1",
-                  call_count_CFE_EVS_SendEvent);
+    UtAssert_STUB_COUNT(CFE_EVS_SendEvent, 1);
 }
 
 void UtTest_Setup(void)
 {
     UtTest_Add(SC_StartRtsCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_StartRtsCmd_Test_Nominal");
-    UtTest_Add(SC_StartRtsCmd_Test_StartRtsNoEvents, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsCmd_Test_StartRtsNoEvents,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsCmd_Test_StartRtsNoEvents");
-    UtTest_Add(SC_StartRtsCmd_Test_InvalidCommandLength1, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsCmd_Test_InvalidCommandLength1,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsCmd_Test_InvalidCommandLength1");
-    UtTest_Add(SC_StartRtsCmd_Test_InvalidCommandLength2, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsCmd_Test_InvalidCommandLength2,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsCmd_Test_InvalidCommandLength2");
-    UtTest_Add(SC_StartRtsCmd_Test_RtsNotLoadedOrInUse, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsCmd_Test_RtsNotLoadedOrInUse,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsCmd_Test_RtsNotLoadedOrInUse");
     UtTest_Add(SC_StartRtsCmd_Test_RtsDisabled, SC_Test_Setup, SC_Test_TearDown, "SC_StartRtsCmd_Test_RtsDisabled");
-    UtTest_Add(SC_StartRtsCmd_Test_InvalidRtsId, SC_Test_Setup, SC_Test_TearDown, "SC_StartRtsCmd_Test_InvalidRtsId");
+    UtTest_Add(SC_StartRtsCmd_Test_InvalidRtsNum, SC_Test_Setup, SC_Test_TearDown, "SC_StartRtsCmd_Test_InvalidRtsNum");
 
-    UtTest_Add(SC_StartRtsCmd_Test_InvalidRtsIdZero, SC_Test_Setup, SC_Test_TearDown,
-               "SC_StartRtsCmd_Test_InvalidRtsIdZero");
-    UtTest_Add(SC_StartRtsCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_StartRtsCmd_Test_NoVerifyLength");
+    UtTest_Add(SC_StartRtsCmd_Test_InvalidRtsNumZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
+               "SC_StartRtsCmd_Test_InvalidRtsNumZero");
     UtTest_Add(SC_StartRtsGrpCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_StartRtsGrpCmd_Test_Nominal");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_StartRtsGroupError, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_StartRtsGroupError,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_StartRtsGroupError");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_StartRtsGrpCmd_Test_NoVerifyLength");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_FirstRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_FirstRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_FirstRtsIndex");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_FirstRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_FirstRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_FirstRtsIndexZero");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_LastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_LastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_LastRtsIndex");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_LastRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_LastRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_LastRtsIndexZero");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_FirstLastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_FirstLastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_FirstLastRtsIndex");
-    UtTest_Add(SC_StartRtsGrpCmd_Test_DisabledFlag, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StartRtsGrpCmd_Test_DisabledFlag,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StartRtsGrpCmd_Test_DisabledFlag");
     UtTest_Add(SC_StartRtsGrpCmd_Test_RtsStatus, SC_Test_Setup, SC_Test_TearDown, "SC_StartRtsGrpCmd_Test_RtsStatus");
     UtTest_Add(SC_StopRtsCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_StopRtsCmd_Test_Nominal");
     UtTest_Add(SC_StopRtsCmd_Test_InvalidRts, SC_Test_Setup, SC_Test_TearDown, "SC_StopRtsCmd_Test_InvalidRts");
-    UtTest_Add(SC_StopRtsCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown, "SC_StopRtsCmd_Test_NoVerifyLength");
     UtTest_Add(SC_StopRtsGrpCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_StopRtsGrpCmd_Test_Nominal");
     UtTest_Add(SC_StopRtsGrpCmd_Test_Error, SC_Test_Setup, SC_Test_TearDown, "SC_StopRtsGrpCmd_Test_Error");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_StopRtsGrpCmd_Test_NoVerifyLength");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_NotExecuting, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StopRtsGrpCmd_Test_NotExecuting,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StopRtsGrpCmd_Test_NotExecuting");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_FirstRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StopRtsGrpCmd_Test_FirstRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StopRtsGrpCmd_Test_FirstRtsIndex");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_FirstRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StopRtsGrpCmd_Test_FirstRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StopRtsGrpCmd_Test_FirstRtsIndexZero");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_LastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StopRtsGrpCmd_Test_LastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StopRtsGrpCmd_Test_LastRtsIndex");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_LastRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StopRtsGrpCmd_Test_LastRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StopRtsGrpCmd_Test_LastRtsIndexZero");
-    UtTest_Add(SC_StopRtsGrpCmd_Test_FirstLastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_StopRtsGrpCmd_Test_FirstLastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_StopRtsGrpCmd_Test_FirstLastRtsIndex");
     UtTest_Add(SC_DisableRtsCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_DisableRtsCmd_Test_Nominal");
-    UtTest_Add(SC_DisableRtsCmd_Test_InvalidRtsID, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsCmd_Test_InvalidRtsID,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsCmd_Test_InvalidRtsID");
-    UtTest_Add(SC_DisableRtsCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_DisableRtsCmd_Test_NoVerifyLength");
     UtTest_Add(SC_DisableRtsGrpCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_DisableRtsGrpCmd_Test_Nominal");
     UtTest_Add(SC_DisableRtsGrpCmd_Test_Error, SC_Test_Setup, SC_Test_TearDown, "SC_DisableRtsGrpCmd_Test_Error");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_DisableRtsGrpCmd_Test_NoVerifyLength");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_FirstRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsGrpCmd_Test_FirstRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsGrpCmd_Test_FirstRtsIndex");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_FirstRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsGrpCmd_Test_FirstRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsGrpCmd_Test_FirstRtsIndexZero");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_LastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsGrpCmd_Test_LastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsGrpCmd_Test_LastRtsIndex");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_LastRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsGrpCmd_Test_LastRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsGrpCmd_Test_LastRtsIndexZero");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_FirstLastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsGrpCmd_Test_FirstLastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsGrpCmd_Test_FirstLastRtsIndex");
-    UtTest_Add(SC_DisableRtsGrpCmd_Test_DisabledFlag, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_DisableRtsGrpCmd_Test_DisabledFlag,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_DisableRtsGrpCmd_Test_DisabledFlag");
     UtTest_Add(SC_EnableRtsCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_EnableRtsCmd_Test_Nominal");
     UtTest_Add(SC_EnableRtsCmd_Test_InvalidRtsID, SC_Test_Setup, SC_Test_TearDown, "SC_EnableRtsCmd_Test_InvalidRtsID");
-    UtTest_Add(SC_EnableRtsCmd_Test_InvalidRtsIDZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsCmd_Test_InvalidRtsIDZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsCmd_Test_InvalidRtsIDZero");
-    UtTest_Add(SC_EnableRtsCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_EnableRtsCmd_Test_NoVerifyLength");
     UtTest_Add(SC_EnableRtsGrpCmd_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_EnableRtsGrpCmd_Test_Nominal");
     UtTest_Add(SC_EnableRtsGrpCmd_Test_Error, SC_Test_Setup, SC_Test_TearDown, "SC_EnableRtsGrpCmd_Test_Error");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_NoVerifyLength, SC_Test_Setup, SC_Test_TearDown,
-               "SC_EnableRtsGrpCmd_Test_NoVerifyLength");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_FirstRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsGrpCmd_Test_FirstRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsGrpCmd_Test_FirstRtsIndex");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_FirstRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsGrpCmd_Test_FirstRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsGrpCmd_Test_FirstRtsIndexZero");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_LastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsGrpCmd_Test_LastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsGrpCmd_Test_LastRtsIndex");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_LastRtsIndexZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsGrpCmd_Test_LastRtsIndexZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsGrpCmd_Test_LastRtsIndexZero");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_FirstLastRtsIndex, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsGrpCmd_Test_FirstLastRtsIndex,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsGrpCmd_Test_FirstLastRtsIndex");
-    UtTest_Add(SC_EnableRtsGrpCmd_Test_DisabledFlag, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_EnableRtsGrpCmd_Test_DisabledFlag,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_EnableRtsGrpCmd_Test_DisabledFlag");
     UtTest_Add(SC_KillRts_Test, SC_Test_Setup, SC_Test_TearDown, "SC_KillRts_Test");
     UtTest_Add(SC_KillRts_Test_NoActiveRts, SC_Test_Setup, SC_Test_TearDown, "SC_KillRts_Test_NoActiveRts");
     UtTest_Add(SC_KillRts_Test_InvalidIndex, SC_Test_Setup, SC_Test_TearDown, "SC_KillRts_Test_InvalidIndex");
     UtTest_Add(SC_AutoStartRts_Test_Nominal, SC_Test_Setup, SC_Test_TearDown, "SC_AutoStartRts_Test_Nominal");
     UtTest_Add(SC_AutoStartRts_Test_InvalidId, SC_Test_Setup, SC_Test_TearDown, "SC_AutoStartRts_Test_InvalidId");
-    UtTest_Add(SC_AutoStartRts_Test_InvalidIdZero, SC_Test_Setup, SC_Test_TearDown,
+    UtTest_Add(SC_AutoStartRts_Test_InvalidIdZero,
+               SC_Test_Setup,
+               SC_Test_TearDown,
                "SC_AutoStartRts_Test_InvalidIdZero");
 }

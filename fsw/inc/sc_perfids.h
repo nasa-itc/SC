@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -19,17 +18,17 @@
 
 /**
  * @file
- *   This file contains the cFE performance ID's used by Stored Command
+ *  Define DS Performance IDs
  */
 #ifndef SC_PERFIDS_H
 #define SC_PERFIDS_H
 
 /**
- * \defgroup cfsscmissioncfg CFS Stored Command Mission Configuration
+ * \defgroup cfsdsmissioncfg CFS Data Storage Mission Configuration
  * \{
  */
 
-#define SC_APPMAIN_PERF_ID 37 /**< \brief Application main performance ID */
+#define SC_APPMAIN_PERF_ID 38 /**< \brief Main application performance ID */
 
 /**\}*/
 

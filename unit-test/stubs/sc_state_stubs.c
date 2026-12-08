@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -17,33 +16,41 @@
  * limitations under the License.
  ************************************************************************/
 
-/*
- * Includes
+/**
+ * @file
+ *
+ * Auto-Generated stub implementations for functions defined in sc_state header
  */
 
 #include "sc_state.h"
+#include "utgenstub.h"
 
-/* UT includes */
-#include "uttest.h"
-#include "utassert.h"
-#include "utstubs.h"
-
-void SC_GetNextRtsTime(void)
-{
-    UT_DEFAULT_IMPL(SC_GetNextRtsTime);
-}
-
-void SC_UpdateNextTime(void)
-{
-    UT_DEFAULT_IMPL(SC_UpdateNextTime);
-}
-
-void SC_GetNextRtsCommand(void)
-{
-    UT_DEFAULT_IMPL(SC_GetNextRtsCommand);
-}
-
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_GetNextAtsCommand()
+ * ----------------------------------------------------
+ */
 void SC_GetNextAtsCommand(void)
 {
-    UT_DEFAULT_IMPL(SC_GetNextAtsCommand);
+    UT_GenStub_Execute(SC_GetNextAtsCommand, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_GetNextRtsCommand()
+ * ----------------------------------------------------
+ */
+void SC_GetNextRtsCommand(void)
+{
+    UT_GenStub_Execute(SC_GetNextRtsCommand, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for SC_GetNextRtsTime()
+ * ----------------------------------------------------
+ */
+void SC_GetNextRtsTime(void)
+{
+    UT_GenStub_Execute(SC_GetNextRtsTime, Basic, NULL);
 }

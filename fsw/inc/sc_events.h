@@ -1,8 +1,7 @@
 /************************************************************************
- * NASA Docket No. GSC-18,924-1, and identified as “Core Flight
- * System (cFS) Stored Command Application version 3.1.1”
+ * NASA Docket No. GSC-19,200-1, and identified as "cFS Draco"
  *
- * Copyright (c) 2021 United States Government as represented by the
+ * Copyright (c) 2023 United States Government as represented by the
  * Administrator of the National Aeronautics and Space Administration.
  * All Rights Reserved.
  *
@@ -50,7 +49,7 @@
  *  This event message is issued when a command is received, but it is not of the expected
  *  length
  */
-#define SC_LEN_ERR_EID 2
+#define SC_CMD_LEN_ERR_EID 2
 
 /**
  * \brief SC Create Pipe Failed Event ID
@@ -61,7 +60,7 @@
  *  This event message is issued when #CFE_SB_CreatePipe returns an
  *  error
  */
-#define SC_INIT_SB_CREATE_ERR_EID 3
+#define SC_CR_PIPE_ERR_EID 3
 
 /**
  * \brief SC Housekeeping Request Subscribe Failed Event ID
@@ -75,15 +74,15 @@
 #define SC_INIT_SB_SUBSCRIBE_HK_ERR_EID 4
 
 /**
- * \brief SC 1Hz Cycle Message Subscribe Failed Event ID
+ * \brief SC Wakeup Cycle Message Subscribe Failed Event ID
  *
  *  \par Type: ERROR
  *
  *  \par Cause:
- *  This event message is issued when #CFE_SB_Subscribe to the 1 Hz
- *  Request packet fails
+ *  This event message is issued when #CFE_SB_Subscribe to the wakeup
+ *  request packet fails
  */
-#define SC_INIT_SB_SUBSCRIBE_1HZ_ERR_EID 5
+#define SC_INIT_SB_SUBSCRIBE_ERR_EID 5
 
 /**
  * \brief HS Command Message Subscribe Failed Event ID
@@ -414,13 +413,13 @@
 /**
  * \brief SC Continue ATS On Failure Command Event ID
  *
- *  \par Type: DEBUG
+ *  \par Type: INFORMATIONAL
  *
  *  \par Cause:
  *  This event message is issued when the #SC_CONTINUE_ATS_ON_FAILURE_CC command was received and
  *  the state was changed successfully
  */
-#define SC_CONT_CMD_DEB_EID 43
+#define SC_CONT_CMD_INF_EID 43
 
 /**
  * \brief SC ATS Command Skipped Checksum Failed Event ID
@@ -474,7 +473,7 @@
  *
  *  \par Cause:
  *  This event message is issued when an ATS command is about to be send out,
- *  but the command isn't marked as '#SC_LOADED'
+ *  but the command isn't marked as '#SC_Status_LOADED'
  */
 #define SC_ATS_SKP_ERR_EID 48
 
@@ -503,12 +502,13 @@
 /**
  * \brief SC Reset Counters Command Event ID
  *
- *  \par Type: DEBUG
+ *  \par Type: INFORMATIONAL
  *
  *  \par Cause:
- *  This event message is issued when the #SC_RESET_COUNTERS_CC command was received
+ *  This event message is issued when the #SC_RESET_COUNTERS_CC command was
+ * received
  */
-#define SC_RESET_DEB_EID 51
+#define SC_RESET_INF_EID 51
 
 /**
  * \brief SC No-op Command Event ID
@@ -585,7 +585,7 @@
  *  This event message is issued when an invalid command code was received in
  *  the command pipe
  */
-#define SC_INVLD_CMD_ERR_EID 64
+#define SC_CC_ERR_EID 64
 
 /**
  * \brief SC RTS Info Table Get Address Failed Event ID
@@ -701,7 +701,7 @@
  *
  *  \par Cause:
  *  This event message is issued when an RTS is tried to be started, but the RTS is not
- *  marked as #SC_LOADED
+ *  marked as #SC_Status_LOADED
  */
 #define SC_STARTRTS_CMD_NOT_LDED_ERR_EID 75
 
@@ -751,12 +751,13 @@
 /**
  * \brief SC Disable RTS Command Event ID
  *
- *  \par Type: DEBUG
+ *  \par Type: INFORMATIONAL
  *
  *  \par Cause:
- *  This event message is issued when a #SC_DISABLE_RTS_CC command was received, and executed successfully
+ *  This event message is issued when a #SC_DISABLE_RTS_CC command was received,
+ * and executed successfully
  */
-#define SC_DISABLE_RTS_DEB_EID 80
+#define SC_DISABLE_RTS_INF_EID 80
 
 /**
  * \brief SC Disable RTS Rejected RTS ID Invalid Event ID
@@ -772,12 +773,13 @@
 /**
  * \brief SC Enable RTS Command ID Event ID
  *
- *  \par Type: DEBUG
+ *  \par Type: INFORMATIONAL
  *
  *  \par Cause:
- *  This event message is issued when a #SC_ENABLE_RTS_CC command was received, and executed successfully
+ *  This event message is issued when a #SC_ENABLE_RTS_CC command was received,
+ * and executed successfully
  */
-#define SC_ENABLE_RTS_DEB_EID 82
+#define SC_ENABLE_RTS_INF_EID 82
 
 /**
  * \brief SC Enable RTS Rejected RTS ID Invalid Event ID
@@ -1084,7 +1086,6 @@
  */
 #define SC_TABLE_MANAGE_APPEND_ERR_EID 114
 
-#if (SC_ENABLE_GROUP_COMMANDS == true)
 /**
  * \brief SC Start RTS Group Command Event ID
  *
@@ -1184,7 +1185,6 @@
  *  - Last RTS ID must be greater than or equal to First RTS ID
  */
 #define SC_ENARTSGRP_CMD_ERR_EID 122
-#endif
 
 /**
  * \brief SC Jump Command Entry Event ID
@@ -1211,23 +1211,13 @@
 #define SC_RTS_LOAD_FAIL_DBG_EID 124
 
 /**
- * \brief SC RTS Table Open Failed Event ID
- *
- *  \par Type: DEBUG
- *
- *  \par Cause:
- *  This event message is issued when an RTS file fails to open at startup.
- */
-#define SC_RTS_OPEN_FAIL_DBG_EID 125
-
-/**
  * \brief SC Start RTS Group RTS Not Loaded Or In Use Event ID
  *
  *  \par Type: ERROR
  *
  *  \par Cause:
  *  This event message is issued when a #SC_START_RTS_GRP_CC command was received, but an
- *  RTS is marked as #SC_LOADED
+ *  RTS is marked as #SC_Status_LOADED
  */
 #define SC_STARTRTSGRP_CMD_NOT_LDED_ERR_EID 126
 
